@@ -1,7 +1,7 @@
 rung,method,weekly_miles,annual_miles_x52,cw_ls_miles,routes,vans_as_planned,sts_as_planned,fleet_vans,fleet_sts,fleet_total,drivers,driver_on_duty_h,van_miles,st_miles,avg_utilization,max_daily_volume_dev,spacing_rule_ok,st_rule_ok,all_m2_rules_ok,excel_checker_port,stage1_days_sec,stage2_alns_sec,cheaper_than_M1_at_any_rates,cheaper_than_C_at_any_rates,miles_vs_M1_pct,miles_vs_C_pct
-A,"M1 baseline: Van only, case days (ignores ST rule)",7538,391976,7622,29,6,0,6,0,6,7,323.29,7538,0,0.7051,0.2188,False,False,,True,0.0,458.63,True,False,0.0,-5.83
-B,"Split fleet: ST orders on ST-only routes, case days",8600,447200,8692,38,6,3,6,3,9,9,349.84,7324,1276,0.6316,0.2188,False,True,True,True,0.0,259.79,False,False,14.09,7.43
-C,"Joint mixed fleet, case days",8005,416260,8235,35,5,4,5,4,9,8,334.97,5962,2043,0.7385,0.2188,False,True,True,True,0.0,380.85,False,True,6.2,0.0
-D,Joint fleet + balance-greedy days,8297,431444,8655,35,5,4,4,4,8,7,342.27,5670,2627,0.7698,0.0052,True,True,True,True,0.0,360.46,False,False,10.07,3.65
-E,Joint fleet + geographic sweep days,7427,386204,7570,35,5,3,5,3,8,8,320.52,5881,1546,0.7385,0.0352,True,True,True,True,5.48,375.37,False,True,-1.47,-7.22
-F,Joint fleet + routing-aware day search (final),6831,355212,6832,35,5,3,5,3,8,8,305.62,5225,1606,0.7385,0.0988,True,True,True,True,222.51,365.27,False,True,-9.38,-14.67
+A,"M1 baseline: Van only, case days (ignores ST rule)",7538,391976,7622,29,6,0,6,0,6,7,323.29,7538,0,0.7051,0.2188,False,False,,True,0.0,358.07,True,False,0.0,-5.83
+B,"Split fleet: ST orders on ST-only routes, case days",8600,447200,8692,38,6,3,6,3,9,9,349.84,7324,1276,0.6316,0.2188,False,True,True,True,0.0,228.95,False,False,14.09,7.43
+C,"Joint mixed fleet, case days",8005,416260,8235,35,5,4,5,4,9,8,334.97,5962,2043,0.7385,0.2188,False,True,True,True,0.0,350.53,False,True,6.2,0.0
+D,Joint fleet + balance-greedy days,8297,431444,8655,35,5,4,4,4,8,7,342.27,5670,2627,0.7698,0.0052,True,True,True,True,0.0,281.34,False,False,10.07,3.65
+E,Joint fleet + geographic sweep days,7427,386204,7570,35,5,3,5,3,8,8,320.52,5881,1546,0.7385,0.0352,True,True,True,True,4.63,298.46,False,True,-1.47,-7.22
+F,Joint fleet + routing-aware day search (final),6831,355212,6832,35,5,3,5,3,8,8,305.62,5225,1606,0.7385,0.0988,True,True,True,True,93.5,296.56,False,True,-9.38,-14.67

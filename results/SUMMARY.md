@@ -8,9 +8,9 @@ Built from `results/` by `python main.py`.
 |---|---|---|---|---|---|---|
 | M0 Direct shipping (1 truck per order) | 40,908 | 261 | 63 | 63 | 0.0 | PASS |
 | M1 Nearest-neighbour construction | 8,750 | 32 | 7 | 8 | 0.03 | PASS |
-| M2 Clarke-Wright savings (lambda sweep) | 7,732 | 32 | 8 | 8 | 0.11 | PASS |
-| M3 CW + VND local search | 7,622 | 31 | 7 | 7 | 0.86 | PASS |
-| M4 Multi-start 2-phase ALNS + VND (final) | 7,538 | 29 | 6 | 7 | 785.05 | PASS |
+| M2 Clarke-Wright savings (lambda sweep) | 7,732 | 32 | 8 | 8 | 0.1 | PASS |
+| M3 CW + VND local search | 7,622 | 31 | 7 | 7 | 0.62 | PASS |
+| M4 Multi-start 2-phase ALNS + VND (final) | 7,538 | 29 | 6 | 7 | 627.12 | PASS |
 
 Final plan: **7,538 miles/week**, 6 trucks, 7 drivers.
 
@@ -34,7 +34,7 @@ Final plan (F): **6,831 miles/week** (-9.4% vs M1), 5 Vans + 3 Straight Trucks, 
 | M1 plan (Vans, case days) | 7,538 | 6,496.9 | 16.02% |
 | M2 rung C (mixed fleet, case days) | 8,005 | 6,912.7 | 15.8% |
 | M2 final plan F (on its chosen days) | 6,831 | 6,414.6 | 6.49% |
-| Any legal day assignment (pooled) | 6,831 | 3,989.9 | 71.21% |
+| Any legal day assignment (pooled) | 6,831 | 4,005.0 | 70.56% |
 
 Calibration on Rung 0 toy instances (optimum known by enumeration): bound <= optimum in every case: PASS.
 
