@@ -1,0 +1,17 @@
+NHG M1 benchmark | python 3.13.18 | x86_64 | cpus=2 jobs=2
+orders=261  ALNS seeds=1..5  iters fleet/miles=3000/3000  safety margin=60s
+M0 Direct shipping (1 truck per order)        miles= 40908  routes=261  vehicles=63 drivers=63  time=    0.00s  checker=PASS/PASS
+M1 Nearest-neighbour construction             miles=  8750  routes= 32  vehicles= 7 drivers= 8  time=    0.03s  checker=PASS/PASS
+M2 Clarke-Wright savings (lambda sweep)       miles=  7732  routes= 32  vehicles= 8 drivers= 8  time=    0.11s  checker=PASS/PASS
+M3 CW + VND local search                      miles=  7622  routes= 31  vehicles= 7 drivers= 7  time=    0.86s  checker=PASS/PASS
+M4 Multi-start 2-phase ALNS + VND (final)     miles=  7538  routes= 29  vehicles= 6 drivers= 7  time=  785.05s  checker=PASS/PASS
+
+Rung 0 - exhaustive enumeration on toy instances (Mon, first n distinct-zip orders <=60 mi from DC, 1 Van)
+  n=6: opt=105 mi (0.00s enum)  NN +10.5%  CW +0.0%  CW+LS +0.0%  ALNS +0.0%
+  n=7: opt=106 mi (0.00s enum)  NN +10.4%  CW +0.0%  CW+LS +0.0%  ALNS +0.0%
+  n=8: opt=109 mi (0.04s enum)  NN +11.0%  CW +0.0%  CW+LS +0.0%  ALNS +0.0%
+  n=9: opt=107 mi (0.36s enum)  NN +9.3%  CW +0.0%  CW+LS +0.0%  ALNS +0.0%
+  n=10: opt=108 mi (3.72s enum)  NN +13.9%  CW +1.9%  CW+LS +0.9%  ALNS +0.0%
+
+Final plan: 7538 mi/week (391,976 mi/yr), 29 routes, 6 trucks, 7 drivers
+Wrote results/m1/M1_results.xlsx

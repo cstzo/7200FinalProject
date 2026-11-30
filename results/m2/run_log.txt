@@ -1,0 +1,24 @@
+NHG M2 benchmark | python 3.13.18 | cpus=2 jobs=2
+ALNS seeds=1..3 iters=3000/3000 | day search seeds=1..3 iters=12000 | sweep rotations=36 | balance tol=+/-10%
+
+Stage 1 (days): sweep proxy 7641 mi in 5.5s
+  day search seed 1: proxy 6850 mi, CW+LS re-score 6832 mi (99s)
+  day search seed 2: proxy 6912 mi, CW+LS re-score 6890 mi (113s)
+  day search seed 3: proxy 6860 mi, CW+LS re-score 6839 mi (108s)
+  -> keep seed 1 (6832 mi)
+  fixed   daily volume [10223, 11537, 15192, 15009, 13468]  max dev 21.9%  spacing ok False
+  greedy  daily volume [13096, 13096, 13018, 13107, 13112]  max dev 0.5%  spacing ok True
+  sweep   daily volume [13063, 13035, 12625, 13536, 13170]  max dev 3.5%  spacing ok True
+  search  daily volume [12505, 14379, 12386, 13760, 12399]  max dev 9.9%  spacing ok True
+
+A M1 baseline: Van only, case days (ignores ST rule) ALNS  7538 mi (CW+LS 7622) routes 29 fleet 6V+0ST drivers 7 util 70.5% maxdev 21.9% rules n/a time 459s
+B Split fleet: ST orders on ST-only routes, case days ALNS  8600 mi (CW+LS 8692) routes 38 fleet 6V+3ST drivers 9 util 63.2% maxdev 21.9% rules OK time 260s
+C Joint mixed fleet, case days                       ALNS  8005 mi (CW+LS 8235) routes 35 fleet 5V+4ST drivers 8 util 73.8% maxdev 21.9% rules OK time 381s
+D Joint fleet + balance-greedy days                  ALNS  8297 mi (CW+LS 8655) routes 35 fleet 4V+4ST drivers 7 util 77.0% maxdev 0.5% rules OK time 360s
+E Joint fleet + geographic sweep days                ALNS  7427 mi (CW+LS 7570) routes 35 fleet 5V+3ST drivers 8 util 73.8% maxdev 3.5% rules OK time 381s
+F Joint fleet + routing-aware day search (final)     ALNS  6831 mi (CW+LS 6832) routes 35 fleet 5V+3ST drivers 8 util 73.8% maxdev 9.9% rules OK time 588s
+
+Final plan (F): 6831 mi/week (355,212 mi/yr), 35 routes, fleet 5 Vans + 3 Straight Trucks, 8 drivers; vs M1 -9.4% miles
+Cost drivers (F vs A vs C): van_miles 5225/7538/5962; st_miles 1606/0/2043; vans 5/6/5; sts 3/0/4; drivers 8/7/8; driver_hours 305.62/323.29/334.97
+F cheaper than C at any rates: True; than M1 at any rates: False
+Total wall time 1514s. Wrote results/m2/M2_results.xlsx

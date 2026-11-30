@@ -1,0 +1,6 @@
+method,key,weekly_miles,annual_miles_x52,routes_per_week,routes_Mon,routes_Tue,routes_Wed,routes_Thu,routes_Fri,vehicles_needed,sleeper_cabs,day_cabs,sleeper_routes,drivers_needed,avg_cube_util,total_drive_h,total_duty_h,solve_sec_sum,wall_sec,checker_as_coded,checker_strict,checker_return_breaks,vs_cw_pct
+M0 Direct shipping (1 truck per order),direct,40908,2127216,261,43,58,50,63,47,63,0,63,0,63,0.0783,1022.7,1157.544,0.0,0.83,True,True,0,429.07
+M1 Nearest-neighbour construction,nn,8750,455000,32,5,7,7,7,6,7,0,7,0,8,0.639,218.75,353.594,0.03,0.69,True,True,0,13.17
+M2 Clarke-Wright savings (lambda sweep),cw,7732,402064,32,5,8,6,7,6,8,0,8,0,8,0.639,193.3,328.144,0.11,0.8,True,True,0,0.0
+M3 CW + VND local search,cw_ls,7622,396344,31,5,7,6,7,6,7,0,7,0,7,0.6596,190.55,325.394,0.86,1.62,True,True,0,-1.42
+M4 Multi-start 2-phase ALNS + VND (final),alns,7538,391976,29,5,6,6,6,6,6,0,6,0,7,0.7051,188.45,323.294,785.05,443.56,True,True,0,-2.51

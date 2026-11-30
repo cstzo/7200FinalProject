@@ -1,0 +1,25 @@
+NHG M3 (Direction B): certified lower bounds
+  M1   Mon: plan  1516  LB   1351.8  gap  12.1%  (778 cuts, 26 rounds, 6.3s)
+  M1   Tue: plan  1744  LB   1487.0  gap  17.3%  (1141 cuts, 32 rounds, 19.6s)
+  M1   Wed: plan  1327  LB   1090.1  gap  21.7%  (1013 cuts, 33 rounds, 15.1s)
+  M1   Thu: plan  1515  LB   1361.5  gap  11.3%  (1306 cuts, 37 rounds, 35.4s)
+  M1   Fri: plan  1436  LB   1206.5  gap  19.0%  (688 cuts, 26 rounds, 8.1s)
+M1: plan 7538 mi, certified LB 6,496.9 mi, gap 16.02%
+  M2C  Mon: plan  1581  LB   1529.0  gap   3.4%  (1002 cuts, 28 rounds, 7.7s)
+  M2C  Tue: plan  1922  LB   1553.2  gap  23.8%  (1197 cuts, 30 rounds, 20.2s)
+  M2C  Wed: plan  1368  LB   1160.0  gap  17.9%  (863 cuts, 22 rounds, 8.2s)
+  M2C  Thu: plan  1668  LB   1443.6  gap  15.6%  (1255 cuts, 34 rounds, 32.6s)
+  M2C  Fri: plan  1466  LB   1227.0  gap  19.5%  (808 cuts, 24 rounds, 8.1s)
+M2C: plan 8005 mi, certified LB 6,912.7 mi, gap 15.8%
+  M2F  Mon: plan  1426  LB   1304.1  gap   9.3%  (1225 cuts, 32 rounds, 14.9s)
+  M2F  Tue: plan  1419  LB   1301.1  gap   9.1%  (1539 cuts, 29 rounds, 19.7s)
+  M2F  Wed: plan  1622  LB   1541.2  gap   5.2%  (1305 cuts, 35 rounds, 22.4s)
+  M2F  Thu: plan  1081  LB   1058.1  gap   2.2%  (472 cuts, 18 rounds, 2.4s)
+  M2F  Fri: plan  1283  LB   1210.1  gap   6.0%  (968 cuts, 40 rounds, 25.1s)
+M2F: plan 6831 mi, certified LB 6,414.6 mi, gap 6.49%
+FLEX (any legal days, pooled): plan 6831 mi, certified LB 3,989.9 mi, gap 71.21% (21 rounds, stopped: time_limit)
+  calibration n=6: optimum 105, bound 105.0 (gap 0.0%)
+  calibration n=7: optimum 106, bound 106.0 (gap 0.0%)
+  calibration n=8: optimum 109, bound 109.0 (gap 0.0%)
+  calibration n=9: optimum 107, bound 107.0 (gap 0.0%)
+Total wall time 505s. Wrote results/m3/
