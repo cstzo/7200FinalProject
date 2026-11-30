@@ -11,12 +11,20 @@ This project plans vehicle routes for the Northeastern Home Goods case:
 
 ```bash
 pip install -r requirements.txt
-python main.py            # M1 + M2 + M3, the reported numbers  (~45 min on a 2-core laptop)
+python main.py            # M1 + M2 + M3, the reported numbers, on all CPU cores (~30 min on 2 cores)
 python main.py --quick    # smoke test in ~7 min -> results_quick/  (NOT the reported numbers)
 python main.py --only m3  # one milestone; M3 reads the M1/M2 plans already in results/
+python main.py --jobs 4   # cap the worker processes (default: every core)
 ```
 
 The run prints a consolidated summary and writes it to **`results/SUMMARY.md`**. The summary is rebuilt from the files in `results/`, so an `--only` run keeps it complete.
+
+**Parallelism.** `main.py` uses every core by default (`nhg_vrp/parallel.py`):
+- each (day, ALNS seed) pair is its own task;
+- all M2 rungs share one pool, with the day search running alongside rungs A-E;
+- all M3 bounds share one pool.
+
+Each task depends only on the data and its own seed. Seeds are merged with the same best-seed rule as a serial run (`methods/solver.py: merge_seed_runs`), so `--jobs 1` and `--jobs 32` give identical plans; `tests/test_parallel.py` checks this.
 
 **Reproducibility.**
 - Every plan uses fixed seeds and fixed iteration counts, so a rerun gives the same routes and miles on any machine.
@@ -41,6 +49,7 @@ The full tables are in `results/SUMMARY.md`.
 main.py                     THE entry point: runs M1 -> M2 -> M3, writes results/SUMMARY.md
 src/nhg_vrp/
   config.py                 every tunable parameter in one place (Settings / Settings.quick())
+  parallel.py               runs independent tasks on every core (results never depend on it)
   milestones/               one file per milestone: the pipeline that produces its results
     m1.py                     improvement ladder + Rung 0 brute force          -> results/m1/
     m2.py                     fleet-mix and flex-day ladder (rungs A-F)         -> results/m2/
@@ -136,7 +145,7 @@ A heuristic plan is an **upper bound** on the best possible miles. M3 adds a **c
 | M1 plan (Vans, case days) | 7,538 | 6,497.0 | 16.0% |
 | M2 rung C (mixed fleet, case days) | 8,005 | 6,912.7 | 15.8% |
 | **M2 final plan F (on its chosen days)** | **6,831** | **6,414.6** | **6.5%** |
-| Any legal day assignment (pooled relaxation) | 6,831 | ~3,990 | 71% (weak; time-capped) |
+| Any legal day assignment (pooled relaxation) | 6,831 | ~4,000 | 71% (weak; time-capped) |
 
 - **Calibration.** On the Rung 0 toy instances, where the optimum is known by enumeration, the bound never exceeds it. A test checks this.
 - **Where it plateaus.** The two-index LP cannot see that a route's time depends on stop order, so the bound stalls on days with long routes.
