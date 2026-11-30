@@ -113,7 +113,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--quick", action="store_true", help="smoke test; writes results_quick/")
     ap.add_argument("--only", nargs="+", choices=["m1", "m2", "m3"], default=["m1", "m2", "m3"])
-    ap.add_argument("--jobs", type=int, default=None, help="parallel worker processes (results do not change)")
+    ap.add_argument(
+        "--jobs", type=int, default=None, help="worker processes (default: all cores); results never depend on it"
+    )
     ap.add_argument(
         "--cost-rates",
         default=None,

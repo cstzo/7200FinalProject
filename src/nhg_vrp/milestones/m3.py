@@ -36,6 +36,7 @@ from nhg_vrp.methods import flexday as F  # noqa: E402
 from nhg_vrp.methods.bruteforce import default_toy_instance, enumerate_optimum  # noqa: E402
 from nhg_vrp.problem.data import DAYS, load_instance  # noqa: E402
 from nhg_vrp.problem.model import Limits  # noqa: E402
+from nhg_vrp.parallel import pmap  # noqa: E402
 
 LOG = []
 BLUE, ORANGE, INK, INK2, GRID = "#257de0", "#f47230", "#191919", "#666666", "#e5e5e5"
@@ -50,36 +51,57 @@ def gap_pct(ub, lb):
     return round(100 * (ub - lb) / lb, 2)
 
 
-def bound_instance(name, inst, ub_by_day, sp, time_per_day):
-    """Bound one weekly instance day by day. Returns rows and per-day LB trajectories."""
-    rows, trajs = [], {}
-    for d in DAYS:
+def _load(data, mixed, day_map):
+    inst = load_instance(data, mixed_fleet=mixed)
+    return inst.with_days(day_map) if day_map else inst
+
+
+def _bound_job(task):
+    """One independent bound computation (module-level so worker processes can run it).
+    ("day", data, mixed, day_map, day, time_cap)  -> one day's two-edge and cutting-plane bounds
+    ("pooled", data, time_cap)                    -> the any-legal-day relaxation of the flex problem
+    ("calib", data, n)                            -> Rung 0 toy instance: enumerated optimum vs bound"""
+    kind, data = task[0], task[1]
+    if kind == "day":
+        _, _, mixed, day_map, d, cap = task
+        inst = _load(data, mixed, day_map)
         orders = inst.orders_on(d)
         t = time.perf_counter()
         simple = two_edge_bound(inst, orders, Limits(margin_ds=0))["lb"]
-        res = CutLP(inst, orders, sp=sp).run(time_limit=time_per_day)
-        trajs[d] = [(0.0, simple)] + [(tt, z) for tt, z in res["trajectory"]]
-        rows.append(
-            {
-                "instance": name,
-                "day": d,
-                "orders": len(orders),
-                "plan_miles": ub_by_day[d],
-                "two_edge_lb": round(simple, 1),
-                "cut_lp_lb": round(res["lb"], 2),
-                "gap_pct": gap_pct(ub_by_day[d], res["lb"]),
-                "edges": res["edges"],
-                "cuts": res["cuts"],
-                "rounds": res["rounds"],
-                "stop": res["status"],
-                "sec": round(time.perf_counter() - t, 1),
-            }
-        )
-        log(
-            f"  {name:4s} {d}: plan {ub_by_day[d]:5d}  LB {res['lb']:8.1f}  gap {rows[-1]['gap_pct']:5.1f}%  "
-            f"({res['cuts']} cuts, {res['rounds']} rounds, {rows[-1]['sec']}s)"
-        )
-    return rows, trajs
+        res = CutLP(inst, orders, sp=shortest_paths(inst)).run(time_limit=cap)
+        traj = [(0.0, simple)] + [(tt, z) for tt, z in res["trajectory"]]
+        return {
+            "orders": len(orders),
+            "two_edge_lb": simple,
+            "lb": res["lb"],
+            "edges": res["edges"],
+            "cuts": res["cuts"],
+            "rounds": res["rounds"],
+            "stop": res["status"],
+            "sec": time.perf_counter() - t,
+            "traj": traj,
+        }
+    if kind == "pooled":
+        mixed = load_instance(data, mixed_fleet=True)
+        forbidden = set()  # two visits of one store fall on different days, so their orders never share a route
+        for s in F.build_stores(mixed).values():
+            for a in range(s.k):
+                for b in range(a + 1, s.k):
+                    forbidden |= {(min(o, p), max(o, p)) for o in s.visits[a] for p in s.visits[b]}
+        t = time.perf_counter()
+        res = CutLP(mixed, mixed.order_ids, sp=shortest_paths(mixed), forbidden=forbidden).run(time_limit=task[2])
+        return {**res, "sec": time.perf_counter() - t}
+    van = load_instance(data)
+    toy = default_toy_instance(van, task[2])
+    opt = enumerate_optimum(van, toy, Limits(margin_ds=0))["opt_miles"]
+    lb = CutLP(van, toy, sp=shortest_paths(van)).run(time_limit=60)["lb"]
+    return {
+        "stops": task[2],
+        "true_optimum": opt,
+        "cut_lp_lb": round(lb, 2),
+        "bound_below_optimum": lb <= opt + 1e-6,
+        "gap_pct": gap_pct(opt, lb),
+    }
 
 
 def weekly_curve(per_day: dict, grid: np.ndarray, kind: str) -> np.ndarray:
@@ -151,7 +173,7 @@ def convergence_chart(panels: list, out_png: str, out_csv: str):
         ax.tick_params(colors=INK2, labelsize=8)
         ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
         ax.grid(axis="y", color=GRID, lw=0.6)
-        ax.set_xlabel("Seconds of compute per day (log scale)", color=INK2, fontsize=9)
+        ax.set_xlabel("Seconds of compute (log scale; days and seeds run in parallel)", color=INK2, fontsize=9)
     np.atleast_1d(axes)[0].set_ylabel("Weekly miles", color=INK2)
     h, lab = np.atleast_1d(axes)[0].get_legend_handles_labels()
     fig.legend(h, lab, loc="lower center", ncol=2, frameon=False, fontsize=9)
@@ -168,11 +190,8 @@ def run(settings) -> dict:
     out = os.path.join(settings.results_dir, "m3")
     os.makedirs(out, exist_ok=True)
     m1_dir, m2_dir = os.path.join(settings.results_dir, "m1"), os.path.join(settings.results_dir, "m2")
-    van = load_instance(settings.data_dir)
-    mixed = load_instance(settings.data_dir, mixed_fleet=True)
-    sp = shortest_paths(van)
     tpd = settings.m3.lp_time_per_day
-    log("NHG M3 (Direction B): certified lower bounds")
+    log(f"NHG M3 (Direction B): certified lower bounds | jobs={settings.jobs}")
 
     # upper bounds: the plans produced by M1 and M2
     m1_routes = pd.read_excel(os.path.join(m1_dir, "M1_results.xlsx"), sheet_name="Final_Routes")
@@ -181,13 +200,47 @@ def run(settings) -> dict:
     ub_c = byday[byday.rung == "C"].set_index("day").miles.to_dict()
     ub_f = byday[byday.rung == "F"].set_index("day").miles.to_dict()
     days_f = pd.read_csv(os.path.join(m2_dir, "final_order_days.csv"))
-    plan_f = mixed.with_days({int(r.ORDERID): r.plan_day for r in days_f.itertuples()})
+    map_f = {int(r.ORDERID): r.plan_day for r in days_f.itertuples()}
+    instances = (("M1", False, None, ub_m1), ("M2C", True, None, ub_c), ("M2F", True, map_f, ub_f))
+
+    # every bound is independent: one pool, longest task (the time-capped pooled bound) first
+    data = settings.data_dir
+    day_tasks = [("day", data, mixed, dmap, d, tpd) for _, mixed, dmap, _ in instances for d in DAYS]
+    toy_sizes = list(range(6, min(settings.m1.toy_max, 9) + 1))
+    res = pmap(
+        _bound_job,
+        [("pooled", data, settings.m3.pooled_time)] + day_tasks + [("calib", data, n) for n in toy_sizes],
+        settings.jobs,
+    )
+    pooled, day_res, calib = res[0], res[1 : 1 + len(day_tasks)], res[1 + len(day_tasks) :]
 
     rows, summary, all_trajs = [], [], {}
-    for name, inst, ub in (("M1", van, ub_m1), ("M2C", mixed, ub_c), ("M2F", plan_f, ub_f)):
-        r, trajs = bound_instance(name, inst, ub, sp, tpd)
+    for k, (name, _, _, ub) in enumerate(instances):
+        r = []
+        for i, d in enumerate(DAYS):
+            x = day_res[k * len(DAYS) + i]
+            all_trajs.setdefault(name, {})[d] = x["traj"]
+            r.append(
+                {
+                    "instance": name,
+                    "day": d,
+                    "orders": x["orders"],
+                    "plan_miles": ub[d],
+                    "two_edge_lb": round(x["two_edge_lb"], 1),
+                    "cut_lp_lb": round(x["lb"], 2),
+                    "gap_pct": gap_pct(ub[d], x["lb"]),
+                    "edges": x["edges"],
+                    "cuts": x["cuts"],
+                    "rounds": x["rounds"],
+                    "stop": x["stop"],
+                    "sec": round(x["sec"], 1),
+                }
+            )
+            log(
+                f"  {name:4s} {d}: plan {ub[d]:5d}  LB {x['lb']:8.1f}  gap {r[-1]['gap_pct']:5.1f}%  "
+                f"({x['cuts']} cuts, {x['rounds']} rounds, {r[-1]['sec']}s)"
+            )
         rows += r
-        all_trajs[name] = trajs
         ubw, lbw = sum(ub.values()), sum(x["cut_lp_lb"] for x in r)
         summary.append(
             {
@@ -201,17 +254,6 @@ def run(settings) -> dict:
         )
         log(f"{name}: plan {ubw} mi, certified LB {lbw:,.1f} mi, gap {summary[-1]['gap_pct']}%")
 
-    # pooled any-day bound for the flexible-day problem
-    stores = F.build_stores(mixed)
-    forbidden = set()
-    for s in stores.values():
-        for a in range(s.k):
-            for b in range(a + 1, s.k):
-                for o in s.visits[a]:
-                    for p in s.visits[b]:
-                        forbidden.add((min(o, p), max(o, p)))
-    t = time.perf_counter()
-    pooled = CutLP(mixed, mixed.order_ids, sp=sp, forbidden=forbidden).run(time_limit=settings.m3.pooled_time)
     ubw = sum(ub_f.values())
     summary.append(
         {
@@ -220,30 +262,18 @@ def run(settings) -> dict:
             "two_edge_lb": None,
             "certified_lb": round(pooled["lb"], 1),
             "gap_pct": gap_pct(ubw, pooled["lb"]),
-            "bound_sec": round(time.perf_counter() - t, 1),
+            "bound_sec": round(pooled["sec"], 1),
         }
     )
     log(
         f"FLEX (any legal days, pooled): plan {ubw} mi, certified LB {pooled['lb']:,.1f} mi, "
         f"gap {summary[-1]['gap_pct']}% ({pooled['rounds']} rounds, stopped: {pooled['status']})"
     )
-
-    # calibration where the optimum is known (Rung 0 toy instances)
-    calib = []
-    for n in range(6, min(settings.m1.toy_max, 9) + 1):
-        toy = default_toy_instance(van, n)
-        opt = enumerate_optimum(van, toy, Limits(margin_ds=0))["opt_miles"]
-        lb = CutLP(van, toy, sp=sp).run(time_limit=60)["lb"]
-        calib.append(
-            {
-                "stops": n,
-                "true_optimum": opt,
-                "cut_lp_lb": round(lb, 2),
-                "bound_below_optimum": lb <= opt + 1e-6,
-                "gap_pct": gap_pct(opt, lb),
-            }
+    for c in calib:
+        log(
+            f"  calibration n={c['stops']}: optimum {c['true_optimum']}, bound {c['cut_lp_lb']:.1f} "
+            f"(gap {c['gap_pct']}%)"
         )
-        log(f"  calibration n={n}: optimum {opt}, bound {lb:.1f} (gap {calib[-1]['gap_pct']}%)")
 
     # convergence chart: UB traces recorded by the M1/M2 ALNS runs, LB traces from the cutting-plane rounds above
     png, csv = os.path.join(out, "convergence_chart.png"), os.path.join(out, "convergence_data.csv")

@@ -23,7 +23,6 @@ Writes results/m2/:
 
 from __future__ import annotations
 
-import multiprocessing as mp
 import os
 import platform
 import time
@@ -37,7 +36,8 @@ from nhg_vrp.reporting.cost import CostRates, cost_drivers, dominates, weekly_co
 from nhg_vrp.problem.data import DAYS, load_instance
 from nhg_vrp.problem.model import ST, VAN, Limits, route_cost, route_type
 from nhg_vrp.problem.schedule import assign_drivers, fleet_mix_options, hms, recommend_fleet_mix, route_timetable
-from nhg_vrp.methods.solver import solve_day_method
+from nhg_vrp.methods.solver import merge_seed_runs, seed_tasks, solve_day_method
+from nhg_vrp.parallel import pmap
 from nhg_vrp.checks.validate import check_m2
 
 LOG = []
@@ -58,47 +58,84 @@ def log(msg=""):
     LOG.append(msg)
 
 
-def _day_job(args):
-    data, method, day, kw, fleet, day_map = args
+def _route_job(args):
+    """Route one day of one rung with one method (and for ALNS one seed). Module-level for worker processes.
+    `part` restricts the orders for the split fleet (rung B): "st" = Straight-Truck orders, "rest" = the others."""
+    data, fleet, day_map, method, day, part, kw = args
     inst = load_instance(data, mixed_fleet=(fleet != "van")).with_days(day_map)
-    L = Limits()
-    orders = inst.orders_on(day)
+    orders = _part_orders(inst, day, part)
     t = time.perf_counter()
     trace = [] if method == "alns" else None
-    if fleet == "split":
-        st = [o for o in orders if inst.is_st(o)]
-        rest = [o for o in orders if not inst.is_st(o)]
-        routes, info = [], {"per_seed": []}
-        for part in (st, rest):
-            if part:
-                r, i = solve_day_method(inst, part, method, L, **kw)
-                routes += r
-                info["per_seed"] += i.get("per_seed", [])
-    else:
-        routes, info = solve_day_method(inst, orders, method, L, trace=trace, **kw)
-    # convergence trace in seconds since this day's solve started
+    routes, info = solve_day_method(inst, orders, method, Limits(), trace=trace, **kw)
     rel = [(tt - t, miles) for tt, miles in (trace or []) if miles is not None]
-    return day, routes, info, time.perf_counter() - t, rel
+    return routes, info, time.perf_counter() - t, rel
+
+
+def _part_orders(inst, day, part):
+    orders = inst.orders_on(day)
+    if part == "st":
+        return [o for o in orders if inst.is_st(o)]
+    if part == "rest":
+        return [o for o in orders if not inst.is_st(o)]
+    return orders
 
 
 def _search_job(args):
+    """One seed of the routing-aware day search, re-scored with CW + local search."""
     data, seed, iters, rotations = args
     inst = load_instance(data, mixed_fleet=True)
     S = F.build_stores(inst)
     start = F.sweep_assignment(inst, S, TOL, rotations=rotations)
     t = time.perf_counter()
     a = F.routing_aware_search(inst, S, start, TOL, iters=iters, seed=seed)
-    return seed, a.pat, F.proxy_cost(inst, a, Limits()), time.perf_counter() - t
+    plan = inst.with_days(a.day_map())
+    rescore = sum(
+        route_cost(inst, r) for d in DAYS for r in solve_day_method(plan, plan.orders_on(d), "cw_ls", Limits())[0]
+    )
+    return seed, a.pat, F.proxy_cost(inst, a, Limits()), rescore, time.perf_counter() - t
 
 
-def route_week(data, method, kw, fleet, day_map, jobs):
-    tasks = [(data, method, d, kw, fleet, day_map) for d in DAYS]
-    if jobs > 1 and method == "alns":
-        with mp.get_context("spawn").Pool(jobs) as pool:
-            res = pool.map(_day_job, tasks)
-    else:
-        res = [_day_job(t) for t in tasks]
-    return {d: (r, i, s, tr) for d, r, i, s, tr in res}
+def _job(task):
+    """Dispatcher so day searches and routing tasks can share one pool."""
+    kind, args = task
+    return _search_job(args) if kind == "search" else _route_job(args)
+
+
+def routing_tasks(data, rungs, kw):
+    """All routing work of the given rungs as independent tasks: ALNS per (day, part, seed), CW+LS per (day, part).
+    rungs: [(key, fleet, day_map, plan)]. Returns (tasks, labels); ALNS tasks first (they are the long ones)."""
+    tasks, labels = [], []
+    for method in ("alns", "cw_ls"):
+        for key, fleet, day_map, plan in rungs:
+            for d in DAYS:
+                parts = [p for p in ("st", "rest") if _part_orders(plan, d, p)] if fleet == "split" else ["all"]
+                for part in parts:
+                    for k in seed_tasks(kw) if method == "alns" else [kw]:
+                        tasks.append(("route", (data, fleet, day_map, method, d, part, k)))
+                        labels.append((key, method, d, part))
+    return tasks, labels
+
+
+def collect_routing(labels, results):
+    """Merge task results back into {(rung, method): {day: (routes, info, sec, trace)}}, identical to serial runs:
+    ALNS seeds merged with the serial best-seed rule, then the split fleet's parts joined (ST routes first)."""
+    groups = {}
+    for lab, r in zip(labels, results):
+        groups.setdefault(lab, []).append(r)
+    out = {}
+    for (key, method, d, part), runs in groups.items():
+        run = merge_seed_runs(runs) if method == "alns" else runs[0]
+        day = out.setdefault((key, method), {}).get(d)
+        if day is None:
+            out[(key, method)][d] = (run[0], {"per_seed": list(run[1].get("per_seed", []))}, run[2], run[3])
+        else:
+            out[(key, method)][d] = (
+                day[0] + run[0],
+                {"per_seed": day[1]["per_seed"] + run[1].get("per_seed", [])},
+                day[2] + run[2],
+                day[3] + run[3],
+            )
+    return out
 
 
 def evaluate(base, plan, rbd, flex):
@@ -169,33 +206,32 @@ def run(settings) -> dict:
     assign["sweep"] = F.sweep_assignment(mixed, S, TOL, rotations=a.rotations)
     stage1_sec["sweep"] = time.perf_counter() - t
     log(f"\nStage 1 (days): sweep proxy {F.proxy_cost(mixed, assign['sweep'], L)} mi in {stage1_sec['sweep']:.1f}s")
+    # Wave 1 on every core: the day-search seeds together with all routing of rungs A-E (which do not
+    # need the search). Wave 2: routing of rung F on the days the search picked. Same results as serial.
+    kw = {"seeds": tuple(range(1, a.seeds + 1)), "iters_fleet": a.iters_fleet, "iters_miles": a.iters_miles}
+
+    def rung(key, fleet, dm):
+        return key, fleet, assign[dm].day_map(), (base if fleet == "van" else mixed).with_days(assign[dm].day_map())
+
     t = time.perf_counter()
-    tasks = [(a.data, s, a.day_iters, a.rotations) for s in range(1, a.day_seeds + 1)]
-    if a.jobs > 1:
-        with mp.get_context("spawn").Pool(min(a.jobs, len(tasks))) as pool:
-            res = pool.map(_search_job, tasks)
-    else:
-        res = [_search_job(x) for x in tasks]
+    search = [("search", (a.data, s, a.day_iters, a.rotations)) for s in range(1, a.day_seeds + 1)]
+    r_tasks, r_labels = routing_tasks(a.data, [rung(k, f, dm) for k, _, f, dm in CONFIGS if dm != "search"], kw)
+    res = pmap(_job, search + r_tasks, a.jobs)
+    routing = collect_routing(r_labels, res[len(search) :])
     cands = []
-    for seed, pat, proxy, sec in res:
-        cand = F.Assignment(S, pat)
-        rescore = sum(
-            route_cost(mixed, r)
-            for d in DAYS
-            for r in solve_day_method(
-                mixed.with_days(cand.day_map()), mixed.with_days(cand.day_map()).orders_on(d), "cw_ls", L
-            )[0]
-        )
-        cands.append((rescore, seed, cand))
+    for seed, pat, proxy, rescore, sec in res[: len(search)]:
+        cands.append((rescore, seed, F.Assignment(S, pat)))
         log(f"  day search seed {seed}: proxy {proxy} mi, CW+LS re-score {rescore} mi ({sec:.0f}s)")
     rescore, seed, assign["search"] = min(cands, key=lambda c: (c[0], c[1]))
-    stage1_sec["search"] = time.perf_counter() - t + stage1_sec["sweep"]
+    stage1_sec["search"] = max(r[4] for r in res[: len(search)]) + stage1_sec["sweep"]
     log(f"  -> keep seed {seed} ({rescore} mi)")
     for k, x in assign.items():
         log(f"  {k:7s} daily volume {x.vol}  max dev {x.max_dev():.1%}  spacing ok {x.spacing_ok()}")
+    r_tasks, r_labels = routing_tasks(a.data, [rung(k, f, dm) for k, _, f, dm in CONFIGS if dm == "search"], kw)
+    routing.update(collect_routing(r_labels, pmap(_job, r_tasks, a.jobs)))
+    log(f"  all routing done on {a.jobs} worker(s) in {time.perf_counter() - t:.0f}s wall")
 
-    # ---------------- stage 2: routing per rung ----------------
-    kw = {"seeds": tuple(range(1, a.seeds + 1)), "iters_fleet": a.iters_fleet, "iters_miles": a.iters_miles}
+    # ---------------- stage 2: evaluate each rung ----------------
     rows, byday, seeds_rows, evals = [], [], [], {}
     log("")
     for key, desc, fleet, dm in CONFIGS:
@@ -204,13 +240,10 @@ def run(settings) -> dict:
         flex = dm != "fixed"
         out = {}
         for method in ("cw_ls", "alns"):
-            t = time.perf_counter()
-            res = route_week(a.data, method, kw, fleet, day_map, a.jobs)
-            wall = time.perf_counter() - t
+            res = routing[(key, method)]
             rbd = {d: res[d][0] for d in DAYS}
             ev = evaluate(base, plan, rbd, flex)
             ev["solve_sec"] = sum(res[d][2] for d in DAYS)
-            ev["wall"] = wall
             ev["rbd"] = rbd
             out[method] = ev
             if method == "alns" and key == "F":

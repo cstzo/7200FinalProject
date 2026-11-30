@@ -15,7 +15,6 @@ Rule: every route, including the drive back to the DC, fits in one shift
 
 from __future__ import annotations
 
-import multiprocessing as mp
 import os
 import platform
 import time
@@ -28,7 +27,8 @@ from nhg_vrp.checks.checker import excel_check, to_sequence
 from nhg_vrp.problem.data import DAYS, DS_PER_H, load_instance
 from nhg_vrp.problem.model import Limits, route_cost, solution_cost
 from nhg_vrp.problem.schedule import assign_drivers, fleet_size, hms, route_timetable
-from nhg_vrp.methods.solver import METHOD_LABELS, METHODS, solve_day_method
+from nhg_vrp.methods.solver import METHOD_LABELS, METHODS, merge_seed_runs, seed_tasks, solve_day_method
+from nhg_vrp.parallel import pmap
 
 LOG = []
 
@@ -39,24 +39,25 @@ def log(msg=""):
 
 
 def _day_job(args):
+    """One day, one method (and for ALNS one seed). Module-level so worker processes can run it."""
     data, method, day, kw = args
     inst = load_instance(data)
     t = time.perf_counter()
     trace = [] if method == "alns" else None
     routes, info = solve_day_method(inst, inst.orders_on(day), method, Limits(), trace=trace, **kw)
-    # convergence trace (seconds since this day's solve started, best miles so far); used by M3's chart
+    # convergence trace (seconds since this run started, best miles so far); used by M3's chart
     rel = [(tt - t, miles) for tt, miles in (trace or []) if miles is not None]
-    return day, routes, info, time.perf_counter() - t, rel
+    return routes, info, time.perf_counter() - t, rel
 
 
 def run_method(data, method, kw, jobs):
-    tasks = [(data, method, d, kw) for d in DAYS]
-    if jobs > 1 and method == "alns":
-        with mp.get_context("spawn").Pool(jobs) as pool:
-            res = pool.map(_day_job, tasks)
-    else:
-        res = [_day_job(t) for t in tasks]
-    return {d: (r, i, s, tr) for d, r, i, s, tr in res}
+    """Solve all five days. ALNS runs one task per (day, seed) on every core; results are
+    merged per day with the same best-seed rule as a serial run, so they are identical."""
+    if method != "alns":
+        return {d: _day_job((data, method, d, kw)) for d in DAYS}
+    per = seed_tasks(kw)
+    res = pmap(_day_job, [(data, method, d, k) for d in DAYS for k in per], jobs)
+    return {d: merge_seed_runs(res[i * len(per) : (i + 1) * len(per)]) for i, d in enumerate(DAYS)}
 
 
 def evaluate(inst, routes_by_day):
