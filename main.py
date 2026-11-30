@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""NHG fleet optimizer - ONE command reproduces every reported result.
+
+    python main.py                 # M1 + M2 + M3, the reported numbers (~1 h on 2 cores)
+    python main.py --quick         # smoke test in minutes -> results_quick/ (NOT the reported numbers)
+    python main.py --only m3       # one milestone (M3 reads the M1/M2 results already in results/)
+    python main.py --only m2 --cost-rates my_rates.json   # price M2 plans with the client's own rates
+
+What runs (see README.md for the map of the code):
+  M1  baseline optimizer: Van fleet, case days, improvement ladder + Rung 0   -> results/m1/
+  M2  mixed fleet (Vans + Straight Trucks) and flexible delivery days        -> results/m2/
+  M3  Direction B: certified lower bounds and optimality gaps                -> results/m3/
+and a one-page summary of all three                                          -> results/SUMMARY.md
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src"))
+
+from nhg_vrp.config import Settings  # noqa: E402
+from nhg_vrp.milestones import m1, m2, m3  # noqa: E402
+
+
+def summary_markdown(results_dir: str, quick: bool) -> str:
+    """Rebuild the one-page summary from the files in results_dir (so a partial --only run keeps it complete)."""
+    import pandas as pd
+
+    def path(*p):
+        return os.path.join(results_dir, *p)
+
+    out = [
+        "# NHG optimizer - results summary",
+        "",
+        f"Built from `{results_dir}/` by `python main.py{' --quick' if quick else ''}`."
+        + (" **Quick mode: NOT the reported numbers.**" if quick else ""),
+        "",
+    ]
+    if os.path.exists(path("m1", "benchmark_summary.csv")):
+        b = pd.read_csv(path("m1", "benchmark_summary.csv"))
+        out += [
+            "## M1 - baseline optimizer (Vans only, case days)",
+            "",
+            "| Method | Miles/week | Routes | Trucks | Drivers | Solver time (s) | Checker |",
+            "|---|---|---|---|---|---|---|",
+        ]
+        for x in b.itertuples():
+            out.append(
+                f"| {x.method} | {x.weekly_miles:,} | {x.routes_per_week} | {x.vehicles_needed} | "
+                f"{x.drivers_needed} | {x.solve_sec_sum} | {'PASS' if x.checker_strict else 'FAIL'} |"
+            )
+        f = b.iloc[-1]
+        out += [
+            "",
+            f"Final plan: **{f.weekly_miles:,} miles/week**, {f.vehicles_needed} trucks, {f.drivers_needed} drivers.",
+            "",
+        ]
+    if os.path.exists(path("m2", "benchmark_m2.csv")):
+        b = pd.read_csv(path("m2", "benchmark_m2.csv"))
+        out += [
+            "## M2 - mixed fleet and flexible delivery days",
+            "",
+            "| Rung | Method | Miles/week | Fleet (Vans + ST) | Drivers | M2 rules |",
+            "|---|---|---|---|---|---|",
+        ]
+        for x in b.itertuples():
+            rules = "n/a" if pd.isna(x.all_m2_rules_ok) else ("PASS" if x.all_m2_rules_ok else "FAIL")
+            out.append(
+                f"| {x.rung} | {x.method} | {x.weekly_miles:,} | {x.fleet_vans} + {x.fleet_sts} | "
+                f"{x.drivers} | {rules} |"
+            )
+        f = b[b.rung == "F"].iloc[0]
+        out += [
+            "",
+            f"Final plan (F): **{f.weekly_miles:,} miles/week** ({f.miles_vs_M1_pct:+.1f}% vs M1), "
+            f"{f.fleet_vans} Vans + {f.fleet_sts} Straight Trucks, {f.drivers} drivers.",
+            "",
+        ]
+    if os.path.exists(path("m3", "bounds_summary.csv")):
+        b = pd.read_csv(path("m3", "bounds_summary.csv"))
+        cal = pd.read_excel(path("m3", "M3_results.xlsx"), sheet_name="Calibration_Rung0")
+        names = {
+            "M1": "M1 plan (Vans, case days)",
+            "M2C": "M2 rung C (mixed fleet, case days)",
+            "M2F": "M2 final plan F (on its chosen days)",
+            "FLEX": "Any legal day assignment (pooled)",
+        }
+        out += [
+            "## M3 - certified lower bounds (Direction B)",
+            "",
+            "| Instance | Plan miles | Certified lower bound | Gap |",
+            "|---|---|---|---|",
+        ]
+        for x in b.itertuples():
+            out.append(f"| {names[x.instance]} | {x.plan_miles:,} | {x.certified_lb:,.1f} | {x.gap_pct}% |")
+        ok = bool(cal.bound_below_optimum.all())
+        out += [
+            "",
+            "Calibration on Rung 0 toy instances (optimum known by enumeration): "
+            f"bound <= optimum in every case: {'PASS' if ok else 'FAIL'}.",
+            "",
+            "![convergence](m3/convergence_chart.png)",
+            "",
+        ]
+    return "\n".join(out)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--quick", action="store_true", help="smoke test; writes results_quick/")
+    ap.add_argument("--only", nargs="+", choices=["m1", "m2", "m3"], default=["m1", "m2", "m3"])
+    ap.add_argument("--jobs", type=int, default=None, help="parallel worker processes (results do not change)")
+    ap.add_argument(
+        "--cost-rates",
+        default=None,
+        help="optional JSON of the client's own rates for M2 "
+        "(see cost_rates.example.json); no prices ship with the code",
+    )
+    a = ap.parse_args()
+    settings = Settings.quick(results_dir="results_quick") if a.quick else Settings()
+    if a.jobs:
+        settings.jobs = a.jobs
+    settings.m2.cost_rates = a.cost_rates
+    t0 = time.perf_counter()
+    for name, module in (("m1", m1), ("m2", m2), ("m3", m3)):
+        if name in a.only:
+            print(f"\n{'=' * 24} {name.upper()} {'=' * 24}", flush=True)
+            module.run(settings)
+    print(f"\nDone in {(time.perf_counter() - t0) / 60:.0f} min.")
+    md = summary_markdown(settings.results_dir, settings.quick_mode)
+    with open(os.path.join(settings.results_dir, "SUMMARY.md"), "w") as f:
+        f.write(md + "\n")
+    print("\n" + md)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
