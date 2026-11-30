@@ -249,8 +249,7 @@ def solve_day(
     moves (up to 50% of orders) pushes toward fewer trucks.
     Phase 2 (miles): ALNS on pure mileage (0.01 tie-break) from the phase-1 result.
     Best over all seeds is returned with per-seed results for the benchmark."""
-    per_seed = []
-    best = None
+    per_seed, runs = [], []
     for s in seeds:
         t = time.perf_counter()
         p1 = alns(inst, init, L, iters=iters_fleet, seed=s, route_penalty=150.0, t_start=0.05, trace=trace, q_frac=0.5)
@@ -259,6 +258,11 @@ def solve_day(
         per_seed.append({"seed": s, "miles": c, "routes": len(p2), "sec": time.perf_counter() - t})
         if log:
             log(f"    seed {s}: {c} mi, {len(p2)} routes")
-        if best is None or (c, len(p2)) < (best[0], len(best[1])):
-            best = (c, p2)
-    return best[1], per_seed
+        runs.append(p2)
+    return runs[best_seed(per_seed)], per_seed
+
+
+def best_seed(per_seed: list[dict]) -> int:
+    """Index of the winning seed: fewest miles, then fewest routes; the earlier seed wins a tie.
+    The one rule used both here and when seeds run in parallel (milestones merge per-seed tasks)."""
+    return min(range(len(per_seed)), key=lambda k: (per_seed[k]["miles"], per_seed[k]["routes"], k))

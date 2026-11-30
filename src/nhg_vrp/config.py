@@ -8,8 +8,9 @@ live in nhg_vrp/problem/data.py and model.py, not here.
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, field
+
+from nhg_vrp.parallel import default_jobs
 
 
 @dataclass
@@ -47,7 +48,7 @@ class M3Settings:
 class Settings:
     data_dir: str = "data"
     results_dir: str = "results"
-    jobs: int = field(default_factory=lambda: min(5, os.cpu_count() or 1))
+    jobs: int = field(default_factory=default_jobs)  # all available cores; results do not depend on it
     quick_mode: bool = False
     m1: M1Settings = field(default_factory=M1Settings)
     m2: M2Settings = field(default_factory=M2Settings)

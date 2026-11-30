@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import time
 
-from nhg_vrp.methods.alns import solve_day
+from nhg_vrp.methods.alns import best_seed, solve_day
 from nhg_vrp.methods.construct import best_clarke_wright, direct_shipping, nearest_neighbor
 from nhg_vrp.problem.data import DAYS, Instance
 from nhg_vrp.methods.localsearch import vnd
@@ -68,6 +68,24 @@ def solve_day_method(
     assert sorted(o for r in routes for o in r) == sorted(orders), "coverage violated"
     assert all(route_feasible(inst, r, L) for r in routes), "infeasible route"
     return routes, info
+
+
+def seed_tasks(kw: dict) -> list[dict]:
+    """Split one multi-seed ALNS call into one keyword set per seed (for parallel runs)."""
+    return [{**kw, "seeds": (s,)} for s in kw["seeds"]]
+
+
+def merge_seed_runs(runs: list[tuple]) -> tuple:
+    """Combine single-seed runs of one day, given in seed order, into what one multi-seed call returns.
+
+    runs: [(routes, info, sec, trace)] -> (best routes, info with every seed, total sec, all traces).
+    Uses the same winner rule as alns.solve_day, so results do not depend on how seeds were scheduled.
+    Traces are kept relative to each run's own start: the chart then shows seeds running side by side.
+    """
+    per_seed = [p for _, info, _, _ in runs for p in info["per_seed"]]
+    k = best_seed(per_seed)
+    info = {"lambda": runs[0][1].get("lambda"), "per_seed": per_seed}
+    return runs[k][0], info, sum(r[2] for r in runs), [pt for r in runs for pt in r[3]]
 
 
 def solve_week(inst: Instance, method: str = "alns", limits: Limits | None = None, **kw):
