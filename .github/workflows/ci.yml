@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        run: pip install -r requirements-dev.txt
+      - name: Lint (pyflakes + pycodestyle rules)
+        run: ruff check .
+      - name: Unit and invariant tests
+        run: pytest -q
+      - name: Smoke run of the full pipeline (M1 -> M2 -> M3, quick settings)
+        run: python main.py --quick --jobs 2
+      - name: Upload quick results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-quick-py${{ matrix.python-version }}
+          path: results_quick/
