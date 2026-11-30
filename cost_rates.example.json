@@ -1,0 +1,9 @@
+{
+  "_comment": "Fill in NHG's own rates (any currency/unit). No prices ship with this code. Usage: python main.py --only m2 --cost-rates my_rates.json",
+  "per_van_mile": 0,
+  "per_st_mile": 0,
+  "per_van_week": 0,
+  "per_st_week": 0,
+  "per_driver_hour": 0,
+  "per_driver_week": 0
+}

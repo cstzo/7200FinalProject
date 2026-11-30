@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nhg-vrp"
+version = "0.3.0"
+description = "Fleet routing, flexible delivery days and certified lower bounds for the Northeastern Home Goods case (IE 7200)"
+requires-python = ">=3.10"
+dependencies = ["pandas>=2.0", "openpyxl>=3.1", "lxml>=4.9", "numpy>=1.24", "scipy>=1.11", "matplotlib>=3.7"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::UserWarning", "ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 120
+src = ["src"]
+extend-exclude = ["experiments"]
+
+[tool.ruff.lint]
+select = ["E", "F"]
+ignore = ["E402", "E731", "E741"]

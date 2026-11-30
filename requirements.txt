@@ -1,0 +1,6 @@
+pandas>=2.0
+openpyxl>=3.1
+lxml>=4.9
+numpy>=1.24
+scipy>=1.11        # HiGHS LP solver for the M3 lower bounds
+matplotlib>=3.7    # M3 convergence chart

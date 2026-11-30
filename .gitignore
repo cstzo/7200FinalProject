@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+results_quick/
+~$*.xlsx
+~$*.xlsm
+.DS_Store
+.venv/
