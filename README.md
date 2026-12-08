@@ -5,7 +5,7 @@ This project plans vehicle routes for the Northeastern Home Goods case:
 - store time windows of 08:00–18:00;
 - DOT hours of service: a single shift, at most 11 h of driving and 14 h on duty, including the drive back.
 
-[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+[![CI](https://github.com/cstzo/7200FinalProject/actions/workflows/ci.yml/badge.svg)](https://github.com/cstzo/7200FinalProject/actions/workflows/ci.yml)
 
 ## How to run it
 
