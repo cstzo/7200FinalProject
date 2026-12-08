@@ -255,16 +255,16 @@ def run(settings) -> dict:
     pd.DataFrame(summary).to_csv(os.path.join(a.out, "benchmark_summary.csv"), index=False)
     xl = os.path.join(a.out, "M1_results.xlsx")
     with pd.ExcelWriter(xl, engine="openpyxl") as w:
-        pd.DataFrame(summary).to_excel(w, "Summary", index=False)
-        pd.DataFrame(byday).to_excel(w, "ByDay", index=False)
-        pd.DataFrame(route_rows).to_excel(w, "Final_Routes", index=False)
-        pd.DataFrame(stop_rows).to_excel(w, "Final_StopSchedule", index=False)
-        pd.DataFrame(drv_rows).to_excel(w, "Final_DriverRoster", index=False)
-        pd.DataFrame(seeds_rows).to_excel(w, "ALNS_PerSeed", index=False)
-        pd.DataFrame(bf_rows).to_excel(w, "Rung0_BruteForce", index=False)
-        pd.DataFrame(chk_rows).to_excel(w, "Final_CheckerPort", index=False)
+        pd.DataFrame(summary).to_excel(w, sheet_name="Summary", index=False)
+        pd.DataFrame(byday).to_excel(w, sheet_name="ByDay", index=False)
+        pd.DataFrame(route_rows).to_excel(w, sheet_name="Final_Routes", index=False)
+        pd.DataFrame(stop_rows).to_excel(w, sheet_name="Final_StopSchedule", index=False)
+        pd.DataFrame(drv_rows).to_excel(w, sheet_name="Final_DriverRoster", index=False)
+        pd.DataFrame(seeds_rows).to_excel(w, sheet_name="ALNS_PerSeed", index=False)
+        pd.DataFrame(bf_rows).to_excel(w, sheet_name="Rung0_BruteForce", index=False)
+        pd.DataFrame(chk_rows).to_excel(w, sheet_name="Final_CheckerPort", index=False)
         pd.DataFrame({"Order ID (paste into SolutionCheck!B2)": to_sequence(rbd)}).to_excel(
-            w, "Checker_Paste", index=False
+            w, sheet_name="Checker_Paste", index=False
         )
     log(
         f"\nFinal plan: {chk['total_miles']} mi/week ({chk['total_miles'] * 52:,} mi/yr), {len(tts)} routes, "

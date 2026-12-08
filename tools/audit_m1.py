@@ -11,7 +11,7 @@ D = pd.read_excel("data/distances.xlsx", header=None)
 zips = D.iloc[0, 2:].astype(int).tolist()
 M = D.iloc[2:, 2:].astype(int).values
 zi = {z: i for i, z in enumerate(zips)}
-O = pd.read_excel("data/deliveries.xlsx", "OrderTable")
+O = pd.read_excel("data/deliveries.xlsx", sheet_name="OrderTable")
 O = O[O.ORDERID != 0]
 oz = {int(r.ORDERID): int(r.TOZIP) for r in O.itertuples()}
 oc = {int(r.ORDERID): int(r.CUBE) for r in O.itertuples()}
