@@ -1,0 +1,65 @@
+==============================================================================
+ NHG FLEET OPTIMIZER v0.3 - HOW THE RESULTS IMPROVED, M1 -> M3
+==============================================================================
+ Goal: fewest weekly miles to deliver 261 orders to 123 stores from the DC
+ (zip 01887). Every route fits one driver shift (<= 11 h driving, <= 14 h on
+ duty, back at the DC) and the 08:00-18:00 store windows.
+
+ M1  BASELINE OPTIMIZER  (Vans only, the case's delivery days)
+------------------------------------------------------------------------------
+ Step Method                               Miles/week  vs prev  Trucks Drivers
+ 1.1  Direct shipping (1 truck per order)      40,908        -      63      63
+ 1.2  Nearest neighbour                         8,750   -78.6%       7       8
+ 1.3  Clarke-Wright savings                     7,732   -11.6%       8       8
+ 1.4  Clarke-Wright + local search              7,622    -1.4%       7       7
+ 1.5  ALNS + local search                       7,538    -1.1%       6       7
+
+ M1 result: 7,538 miles/week, 29 routes, 6 trucks, 7 drivers.
+            -81.6% vs direct shipping. All plans pass the Excel checker port.
+            Rung 0: ALNS finds the true optimum on 5 of 5 brute-forced cases.
+
+ M2  MIXED FLEET + FLEXIBLE DELIVERY DAYS
+     (ST-flagged orders must ride a Straight Truck; 2-3-day stores never on
+      back-to-back days; daily volume within +/-10% of the mean)
+------------------------------------------------------------------------------
+ Step Plan                                       Miles/week   vs M1  Vans+ST
+ 2.A  M1 plan, Vans only (for reference)              7,538   +0.0%    6 + 0 *
+ 2.B  ST orders on their own ST routes                8,600  +14.1%    6 + 3
+ 2.C  Vans + STs share routes (case days)             8,005   +6.2%    5 + 4
+ 2.D  + new days: balance volume first                8,297  +10.1%    4 + 4
+ 2.E  + new days: geographic sweep                    7,427   -1.5%    5 + 3
+ 2.F  + new days: routing-aware search                6,831   -9.4%    5 + 3
+ * breaks the ST rule, so not a legal M2 plan.
+
+ M2 result: 6,831 miles/week, 5 Vans + 3 Straight Trucks, 8 drivers.
+            Obeying the ST rule costs +6.2% (2.C). New delivery days then
+            save 1,174 mi/week, ending 9.4% below M1.
+            All M2 rules and the Excel checker port pass.
+
+ M3  HOW CLOSE TO OPTIMAL?  (Direction B: certified lower bounds)
+     Lower bound = proof that NO legal plan can use fewer miles.
+------------------------------------------------------------------------------
+ Plan                                     Plan miles  Lower bound      Gap
+ M1 plan (Vans, case days)                     7,538        6,497    16.0%
+ M2 step 2.C (mixed fleet, case days)          8,005        6,913    15.8%
+ M2 final plan 2.F (its own days)              6,831        6,415     6.5%
+ Any legal day choice (pooled, weak)           6,831        4,005    70.6%
+
+ M3 result: the final plan is proven within 6.5% of optimal for its days:
+            at most 416 mi/week are left to find.
+            No routing of the case days can beat 6,913 mi; the M2 plan runs
+            6,831: moving delivery days is provably worth >= 82 mi/week.
+            Bound check (never above a brute-forced optimum, 4 cases): PASS
+
+==============================================================================
+ THE JOURNEY
+------------------------------------------------------------------------------
+   Direct shipping (starting point)            40,908 mi/week
+   M1  best Van-only plan                       7,538 mi/week  -81.6%
+   M2  mixed fleet + new delivery days          6,831 mi/week  -9.4% vs M1
+   M3  proven floor, M2 plan's days             6,415 mi/week  gap 6.5%
+==============================================================================
+ Details: results/m1, m2, m3/*.xlsx (routes, stop times, drivers, Excel
+          checker paste lists) and results/SUMMARY.md.
+ Chart  : results/m3/convergence_chart.png
+==============================================================================

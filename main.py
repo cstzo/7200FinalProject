@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 """NHG fleet optimizer - ONE command reproduces every reported result.
 
-    python main.py                 # M1 + M2 + M3, the reported numbers (~1 h on 2 cores)
-    python main.py --quick         # smoke test in minutes -> results_quick/ (NOT the reported numbers)
-    python main.py --only m3       # one milestone (M3 reads the M1/M2 results already in results/)
-    python main.py --only m2 --cost-rates my_rates.json   # price M2 plans with the client's own rates
+HOW TO RUN (from this folder, Python 3.10+):
+    pip install -r requirements.txt
+    python main.py               # M1 -> M2 -> M3, the reported numbers (~30 min on 2 cores, less on more)
+    python main.py --report      # reprint the final results from results/ in 1 second, no recomputing
+    python main.py --quick       # 4-minute smoke test -> results_quick/ (NOT the reported numbers)
+    python main.py --only m3     # one milestone (M3 reads the M1/M2 plans already in results/)
+    python main.py --jobs 4      # cap the CPU cores used (default: all; results never change)
 
-What runs (see README.md for the map of the code):
-  M1  baseline optimizer: Van fleet, case days, improvement ladder + Rung 0   -> results/m1/
-  M2  mixed fleet (Vans + Straight Trucks) and flexible delivery days        -> results/m2/
-  M3  Direction B: certified lower bounds and optimality gaps                -> results/m3/
-and a one-page summary of all three                                          -> results/SUMMARY.md
+WHAT YOU WILL SEE
+    1. A banner: what will run, how long it takes, where the files go.
+    2. Progress logs for each milestone, as [1/3] M1, [2/3] M2, [3/3] M3.
+    3. A final one-screen report of how the results improved from M1 to M3
+       (also saved to results/RESULTS.txt), ending in
+           Direct shipping 40,908 -> M1 7,538 -> M2 6,831 mi/week,
+           M3: proven within 6.5% of optimal.
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src
 
 from nhg_vrp.config import Settings  # noqa: E402
 from nhg_vrp.milestones import m1, m2, m3  # noqa: E402
+from nhg_vrp.reporting.journey import journey_report  # noqa: E402
 
 
 def summary_markdown(results_dir: str, quick: bool) -> str:
@@ -109,9 +115,38 @@ def summary_markdown(results_dir: str, quick: bool) -> str:
     return "\n".join(out)
 
 
+STAGES = [
+    ("m1", m1, "baseline optimizer, Vans only, case delivery days"),
+    ("m2", m2, "mixed fleet (Vans + Straight Trucks) and flexible delivery days"),
+    ("m3", m3, "certified lower bounds: how close to optimal are the plans?"),
+]
+
+
+def banner(settings: Settings, stages) -> str:
+    mins = {"m1": 10, "m2": 15, "m3": 5} if not settings.quick_mode else {"m1": 1, "m2": 2, "m3": 1}
+    scale = 2 / max(1, settings.jobs)  # timings measured on 2 cores; work spreads over all cores
+    est = max(1, round(sum(mins[n] for n, _, _ in stages) * (scale if settings.jobs > 2 else 1)))
+    lines = [
+        "=" * 78,
+        " NHG FLEET OPTIMIZER v0.3  (IE 7200, Milestones 1-3)",
+        "=" * 78,
+        f" Running : {', '.join(n.upper() for n, _, _ in stages)}"
+        + ("   [QUICK MODE: smoke test, NOT the reported numbers]" if settings.quick_mode else ""),
+        f" Cores   : {settings.jobs} (results are identical on any number of cores)",
+        f" Expect  : about {est} min{'' if settings.jobs <= 2 else ' (about 30 min on 2 cores)'}; "
+        "progress is printed as it goes",
+        f" Output  : {settings.results_dir}/m1, m2, m3 (Excel workbooks, checker paste lists, chart)",
+        f"           {settings.results_dir}/RESULTS.txt and SUMMARY.md (the final report)",
+        " At the end, a one-screen report shows how the results improved from M1 to M3.",
+        "=" * 78,
+    ]
+    return "\n".join(lines)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--quick", action="store_true", help="smoke test; writes results_quick/")
+    ap.add_argument("--report", action="store_true", help="only reprint the final report from existing results")
     ap.add_argument("--only", nargs="+", choices=["m1", "m2", "m3"], default=["m1", "m2", "m3"])
     ap.add_argument(
         "--jobs", type=int, default=None, help="worker processes (default: all cores); results never depend on it"
@@ -127,16 +162,25 @@ def main() -> int:
     if a.jobs:
         settings.jobs = a.jobs
     settings.m2.cost_rates = a.cost_rates
+    if a.report:
+        print(journey_report(settings.results_dir, settings.quick_mode))
+        return 0
+
+    stages = [(n, m, d) for n, m, d in STAGES if n in a.only]
+    print(banner(settings, stages), flush=True)
     t0 = time.perf_counter()
-    for name, module in (("m1", m1), ("m2", m2), ("m3", m3)):
-        if name in a.only:
-            print(f"\n{'=' * 24} {name.upper()} {'=' * 24}", flush=True)
-            module.run(settings)
-    print(f"\nDone in {(time.perf_counter() - t0) / 60:.0f} min.")
-    md = summary_markdown(settings.results_dir, settings.quick_mode)
+    for k, (name, module, desc) in enumerate(stages, 1):
+        print(f"\n[{k}/{len(stages)}] {name.upper()}: {desc}\n{'-' * 78}", flush=True)
+        t = time.perf_counter()
+        module.run(settings)
+        print(f"[{k}/{len(stages)}] {name.upper()} done in {(time.perf_counter() - t) / 60:.1f} min", flush=True)
+
     with open(os.path.join(settings.results_dir, "SUMMARY.md"), "w") as f:
-        f.write(md + "\n")
-    print("\n" + md)
+        f.write(summary_markdown(settings.results_dir, settings.quick_mode) + "\n")
+    report = journey_report(settings.results_dir, settings.quick_mode)
+    with open(os.path.join(settings.results_dir, "RESULTS.txt"), "w") as f:
+        f.write(report + "\n")
+    print(f"\nAll done in {(time.perf_counter() - t0) / 60:.0f} min.\n\n{report}")
     return 0
 
 

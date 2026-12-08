@@ -7,17 +7,39 @@ This project plans vehicle routes for the Northeastern Home Goods case:
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-## One command reproduces everything
+## How to run it
+
+**Requirements:** Python 3.10 or newer. From this folder:
 
 ```bash
 pip install -r requirements.txt
-python main.py            # M1 + M2 + M3, the reported numbers, on all CPU cores (~30 min on 2 cores)
-python main.py --quick    # smoke test in ~7 min -> results_quick/  (NOT the reported numbers)
+python main.py            # M1 -> M2 -> M3, the reported numbers (~30 min on 2 cores, faster with more)
+python main.py --report   # reprint the final results from results/ in 1 second, no recomputing
+python main.py --quick    # 4-minute smoke test -> results_quick/ (NOT the reported numbers)
 python main.py --only m3  # one milestone; M3 reads the M1/M2 plans already in results/
-python main.py --jobs 4   # cap the worker processes (default: every core)
+python main.py --jobs 4   # cap the CPU cores used (default: all; results never change)
 ```
 
-The run prints a consolidated summary and writes it to **`results/SUMMARY.md`**. The summary is rebuilt from the files in `results/`, so an `--only` run keeps it complete.
+The finished results are already committed in `results/`, so the quickest way to see them is `python main.py --report`.
+
+## What you will see
+
+1. **A banner.** It says what will run, how many cores it will use, about how long it will take, and where the files go.
+2. **Progress for each milestone**, under the headers `[1/3] M1`, `[2/3] M2` and `[3/3] M3`. Each prints the method it is running and the miles it reaches. Each ends with `done in X min`.
+3. **A one-screen final report of how the results improved from M1 to M3.** It is also saved to `results/RESULTS.txt`, and `results/SUMMARY.md` holds the same tables in markdown. It ends with:
+
+```
+==============================================================================
+ THE JOURNEY
+------------------------------------------------------------------------------
+   Direct shipping (starting point)            40,908 mi/week
+   M1  best Van-only plan                       7,538 mi/week  -81.6%
+   M2  mixed fleet + new delivery days          6,831 mi/week  -9.4% vs M1
+   M3  proven floor, M2 plan's days             6,415 mi/week  gap 6.5%
+==============================================================================
+```
+
+The full report is in [`results/RESULTS.txt`](results/RESULTS.txt).
 
 **Parallelism.** `main.py` uses every core by default (`nhg_vrp/parallel.py`):
 - each (day, ALNS seed) pair is its own task;
