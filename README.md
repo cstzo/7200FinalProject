@@ -13,11 +13,12 @@ This project plans vehicle routes for the Northeastern Home Goods case:
 
 ```bash
 pip install -r requirements.txt
-python main.py            # M1 -> M2 -> M3, the reported numbers (~30 min on 2 cores, faster with more)
-python main.py --report   # reprint the final results from results/ in 1 second, no recomputing
+python main.py            # Run this to check all milestones entirely M1 -> M2 -> M3 (~30 min on 2 cores, faster with more)
+python main.py --report   # reprint just the final results from results/ in 1 second, no recomputing
+
 python main.py --quick    # 4-minute smoke test -> results_quick/ (NOT the reported numbers)
 python main.py --only m3  # one milestone; M3 reads the M1/M2 plans already in results/
-python main.py --jobs 4   # cap the CPU cores used (default: all; results never change)
+python main.py --jobs 4   # cap the CPU cores used (default: use all available) You can ignore this
 ```
 
 The finished results are already committed in `results/`, so the quickest way to see them is `python main.py --report`.
@@ -101,11 +102,6 @@ data/                       the two case workbooks, unchanged
 results/                    committed outputs of `python main.py`
 ```
 
-**Reading order for a grader:**
-1. `main.py`;
-2. `milestones/m1.py`, `m2.py`, `m3.py`, top docstrings;
-3. `problem/model.py`, the definition of a legal route;
-4. `bounds/lp_cuts.py`, top docstring: why each M3 cut is valid.
 
 ## Milestone 1: baseline optimizer
 
