@@ -18,13 +18,18 @@ python main.py --report   # reprint just the final results from results/ in 1 se
 
 python main.py --quick    # 4-minute smoke test -> results_quick/ (NOT the reported numbers)
 python main.py --only m3  # one milestone; M3 reads the M1/M2 plans already in results/
-python main.py --jobs 4   # cap the CPU cores used (default: use all available) You can ignore this
+python main.py --jobs 4   # cap the CPU cores used (default: use all available). You can ignore this
+python main.py --scenario all                     # disruption re-plans: truck out, Friday +20%, cost shock (~2 min)
+python main.py --data data/2027-W02 --results results/2027-W02 --only m2   # plan a new week (see runbook.md)
 ```
+
+**Operating it week to week** (setup, weekly workflow, exception handling, limitations) is covered in the **[Operational Runbook](runbook.md)**.
 
 The finished results are already committed in `results/`, so the quickest way to see them is `python main.py --report`.
 
 ## What you will see
 
+0. **An input check.** `Inputs OK (data/): 261 orders, 123 stores, 60 Straight-Truck orders`. If a file is wrong, the run stops here with `INPUT ERROR` and a list of what to fix (runbook.md, section 3.1).
 1. **A banner.** It says what will run, how many cores it will use, about how long it will take, and where the files go.
 2. **Progress for each milestone**, under the headers `[1/3] M1`, `[2/3] M2` and `[3/3] M3`. Each prints the method it is running and the miles it reaches. Each ends with `done in X min`.
 3. **A one-screen final report of how the results improved from M1 to M3.** It is also saved to `results/RESULTS.txt`, and `results/SUMMARY.md` holds the same tables in markdown. It ends with:
@@ -69,16 +74,19 @@ The full tables are in `results/SUMMARY.md`.
 ## Where to look (repo map)
 
 ```
-main.py                     THE entry point: runs M1 -> M2 -> M3, writes results/SUMMARY.md
+main.py                     THE entry point: checks inputs, runs M1 -> M2 -> M3, writes results/RESULTS.txt
+runbook.md                  Operational Runbook: setup, weekly workflow, exceptions, limitations
 src/nhg_vrp/
   config.py                 every tunable parameter in one place (Settings / Settings.quick())
   parallel.py               runs independent tasks on every core (results never depend on it)
+  scenarios.py              disruption re-plans: truck out, Friday +20%, cost shock -> results/scenarios/
   milestones/               one file per milestone: the pipeline that produces its results
     m1.py                     improvement ladder + Rung 0 brute force          -> results/m1/
     m2.py                     fleet-mix and flex-day ladder (rungs A-F)         -> results/m2/
     m3.py                     lower bounds, gaps, convergence chart             -> results/m3/
   problem/                  WHAT the problem is (case rules, no algorithms)
-    data.py                   reads the two case workbooks; unload rates; Instance
+    data.py                   reads the two case workbooks, rejects bad rows with a clear DataError
+    ingest.py                 step 0 of every run: load + check that each order is deliverable
     model.py                  route feasibility = four O(1) tests (cube, window, drive, duty)
     schedule.py               stop-by-stop clock, fleet size, driver roster
   methods/                  HOW we build plans (upper bounds)
@@ -95,7 +103,7 @@ src/nhg_vrp/
     checker.py                line-by-line Python port of the Excel SolutionCheck macro
     validate.py               M2 rules (ST rule, day spacing, +/-10% balance)
   reporting/cost.py         cost drivers and "cheaper at any prices" dominance
-tests/                      pytest: invariants for M1, M2, M3 (run in CI on every push)
+tests/                      pytest: 28 tests for M1, M2, M3, ingestion and scenarios (CI, every push)
 tools/                      audit scripts that re-check plans from the raw files only
 experiments/                tried and set aside (column generation; see its README)
 data/                       the two case workbooks, unchanged
@@ -177,8 +185,11 @@ Outputs in `results/m3/`:
 
 ## Engineering
 
+- **Data ingestion.** Every run starts by reading `deliveries.xlsx` and `distances.xlsx` (`problem/data.py`). It checks files, sheets, columns, zip codes, days, cube values and duplicates, then confirms that every order can be delivered on its own (`problem/ingest.py`). Point `--data` at a folder to plan any week in the same format.
+- **Benchmark logs.** Each run writes machine-readable benchmarks and full logs: `m1/benchmark_summary.csv`, `m2/benchmark_m2.csv`, `m3/bounds_summary.csv`, `scenarios/scenario_summary.csv`, `*/run_log.txt` and `RESULTS.txt`.
+- **Comments.** Every module, class and function has a docstring. The validity argument for each lower-bound cut is written out in `bounds/lp_cuts.py`.
 - **CI.** GitHub Actions runs on every push (`.github/workflows/ci.yml`). It runs lint (`ruff`), the test suite (`pytest`), and the whole M1→M2→M3 pipeline in quick mode, on Python 3.11 and 3.12.
-- **Tests.** Locally: `pip install -r requirements-dev.txt && pytest -q`.
+- **Tests.** Locally: `pip install -r requirements-dev.txt && pytest -q` (28 tests).
 - **AI use.** Logged in [`AI_USAGE.md`](AI_USAGE.md).
 
 ## Data quirks
