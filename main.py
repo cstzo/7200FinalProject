@@ -29,6 +29,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src
 
 from nhg_vrp.config import Settings  # noqa: E402
 from nhg_vrp.milestones import m1, m2, m3  # noqa: E402
+from nhg_vrp.problem.data import DataError  # noqa: E402
+from nhg_vrp.problem.ingest import check_inputs  # noqa: E402
 from nhg_vrp.reporting.journey import journey_report  # noqa: E402
 
 
@@ -37,6 +39,7 @@ def summary_markdown(results_dir: str, quick: bool) -> str:
     import pandas as pd
 
     def path(*p):
+        """Path inside the results folder."""
         return os.path.join(results_dir, *p)
 
     out = [
@@ -123,6 +126,7 @@ STAGES = [
 
 
 def banner(settings: Settings, stages) -> str:
+    """Start-of-run banner: what will run, cores, expected time and output folders."""
     mins = {"m1": 10, "m2": 15, "m3": 5} if not settings.quick_mode else {"m1": 1, "m2": 2, "m3": 1}
     scale = 2 / max(1, settings.jobs)  # timings measured on 2 cores; work spreads over all cores
     est = max(1, round(sum(mins[n] for n, _, _ in stages) * (scale if settings.jobs > 2 else 1)))
@@ -144,9 +148,18 @@ def banner(settings: Settings, stages) -> str:
 
 
 def main() -> int:
+    """Command-line entry point; see the module docstring for usage."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--quick", action="store_true", help="smoke test; writes results_quick/")
     ap.add_argument("--report", action="store_true", help="only reprint the final report from existing results")
+    ap.add_argument(
+        "--scenario",
+        nargs="+",
+        choices=["all", "truck-out", "friday-surge", "cost-shock"],
+        help="re-plan the final M2 week under a disruption (writes results/scenarios/)",
+    )
+    ap.add_argument("--data", default=None, help="folder with deliveries.xlsx and distances.xlsx (default: data/)")
+    ap.add_argument("--results", default=None, help="output folder (default: results/, or results_quick/ with --quick)")
     ap.add_argument("--only", nargs="+", choices=["m1", "m2", "m3"], default=["m1", "m2", "m3"])
     ap.add_argument(
         "--jobs", type=int, default=None, help="worker processes (default: all cores); results never depend on it"
@@ -161,7 +174,29 @@ def main() -> int:
     settings = Settings.quick(results_dir="results_quick") if a.quick else Settings()
     if a.jobs:
         settings.jobs = a.jobs
+    if a.data:
+        settings.data_dir = a.data
+    if a.results:
+        settings.results_dir = a.results
     settings.m2.cost_rates = a.cost_rates
+    # step 0: ingest and check the raw files before anything else runs
+    try:
+        info = check_inputs(settings.data_dir)
+    except DataError as e:
+        print(f"INPUT ERROR in {settings.data_dir}/: {e}\nNothing was run. See runbook.md, Exception handling.")
+        return 2
+    print(
+        f"Inputs OK ({settings.data_dir}/): {info['orders']} orders, {info['stores']} stores, "
+        f"{info['st_orders']} Straight-Truck orders",
+        flush=True,
+    )
+
+    if a.scenario:
+        from nhg_vrp import scenarios
+
+        scenarios.run(settings, a.scenario)
+        return 0
+
     if a.report:
         print(journey_report(settings.results_dir, settings.quick_mode))
         return 0

@@ -48,6 +48,8 @@ def unload_ds(cube: int, mode: str = "max") -> int:
 
 @dataclass
 class Instance:
+    """The case data in solver form: distance matrix, orders, cube, days, unload times, ST flags."""
+
     zips: list[int]  # zip code of each matrix index
     dist: list[list[int]]  # miles, by matrix index
     depot: int  # matrix index of the Wilmington DC
@@ -73,9 +75,11 @@ class Instance:
         return replace(self, order_day=nd)
 
     def with_fleet(self, mixed: bool) -> "Instance":
+        """Copy of the instance with the mixed fleet (M2) switched on or off."""
         return replace(self, mixed_fleet=mixed)
 
     def orders_on(self, day: str) -> list[int]:
+        """Order ids delivered on the given day."""
         return [o for o in self.order_ids if self.order_day[o] == day]
 
     def d(self, a: int, b: int) -> int:
@@ -85,19 +89,73 @@ class Instance:
         return self.dist[na][nb]
 
 
+class DataError(ValueError):
+    """An input file is missing or malformed; the message says what to fix (runbook.md, Exception handling)."""
+
+
+ORDER_COLUMNS = ["ORDERID", "TOZIP", "CUBE", "DayOfWeek"]
+LOCATION_COLUMNS = ["ZIP", "CITY", "X", "Y"]
+
+
+def _read(path, **kw):
+    """pandas.read_excel with a DataError instead of a traceback when the file or sheet is missing."""
+    if not os.path.exists(path):
+        raise DataError(f"missing input file: {path}")
+    try:
+        return pd.read_excel(path, **kw)
+    except ValueError as e:  # e.g. a sheet that is not in the workbook
+        raise DataError(f"cannot read {os.path.basename(path)} ({kw.get('sheet_name', 'first sheet')}): {e}") from e
+
+
 def load_instance(data_dir: str, unload_mode: str = "max", mixed_fleet: bool = False) -> Instance:
+    """Read data/deliveries.xlsx and data/distances.xlsx into an Instance, checking them first.
+
+    Raises DataError with a plain-language message if a file, sheet, column, zip code, day or
+    cube value is missing or invalid (see runbook.md, Exception handling).
+    """
     dpath = os.path.join(data_dir, "distances.xlsx")
     opath = os.path.join(data_dir, "deliveries.xlsx")
-    D = pd.read_excel(dpath, header=None)
-    zips = D.iloc[0, 2:].astype(int).tolist()
-    mat = D.iloc[2:, 2:].astype(int).values.tolist()
+    D = _read(dpath, header=None)
+    try:
+        zips = D.iloc[0, 2:].astype(int).tolist()
+        mat = D.iloc[2:, 2:].astype(int).values.tolist()
+    except (ValueError, TypeError) as e:
+        raise DataError(f"distances.xlsx: zip header or a distance is not a whole number ({e})") from e
+    if len(mat) != len(zips) or any(len(row) != len(zips) for row in mat):
+        raise DataError(f"distances.xlsx: matrix is {len(mat)} rows for {len(zips)} zip columns; it must be square")
+    if any(v < 0 for row in mat for v in row):
+        raise DataError("distances.xlsx: negative distance found")
     zidx = {z: i for i, z in enumerate(zips)}
+    if DEPOT_ZIP not in zidx:
+        raise DataError(f"distances.xlsx: the DC zip {DEPOT_ZIP:05d} is not in the matrix")
 
-    O = pd.read_excel(opath, sheet_name="OrderTable")
+    O = _read(opath, sheet_name="OrderTable")
+    missing = [c for c in ORDER_COLUMNS if c not in O.columns]
+    if missing:
+        raise DataError(f"deliveries.xlsx OrderTable: missing column(s) {missing}")
     O = O[O["ORDERID"] != 0]
-    L = pd.read_excel(opath, sheet_name="LocationTable", dtype={"ZIP": str})
+    L = _read(opath, sheet_name="LocationTable", dtype={"ZIP": str})
+    missing = [c for c in LOCATION_COLUMNS if c not in L.columns]
+    if missing:
+        raise DataError(f"deliveries.xlsx LocationTable: missing column(s) {missing}")
     city = {int(z): c for z, c in zip(L["ZIP"], L["CITY"]) if str(z).isdigit()}
     coords = {int(z): (float(x), float(y)) for z, x, y in zip(L["ZIP"], L["X"], L["Y"]) if str(z).isdigit()}
+
+    problems = []
+    for _, r in O.iterrows():
+        oid = r["ORDERID"]
+        if int(r["TOZIP"]) not in zidx:
+            problems.append(f"order {oid}: store zip {int(r['TOZIP']):05d} is not in distances.xlsx")
+        if str(r["DayOfWeek"]) not in DAYS:
+            problems.append(f"order {oid}: day '{r['DayOfWeek']}' is not one of {DAYS}")
+        if not (0 < int(r["CUBE"]) <= CAPACITY_FT3):
+            problems.append(f"order {oid}: cube {r['CUBE']} ft3 is outside 1..{CAPACITY_FT3} (one Van)")
+        if int(r["TOZIP"]) not in coords:
+            problems.append(f"order {oid}: store zip {int(r['TOZIP']):05d} has no row in LocationTable")
+    if O["ORDERID"].duplicated().any():
+        problems.append(f"duplicate ORDERID(s): {sorted(O.loc[O['ORDERID'].duplicated(), 'ORDERID'].tolist())[:10]}")
+    if problems:
+        raise DataError("deliveries.xlsx has %d problem(s):\n  " % len(problems) + "\n  ".join(problems[:20]))
 
     inst = Instance(
         zips=zips,
