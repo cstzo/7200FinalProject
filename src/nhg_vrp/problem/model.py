@@ -86,6 +86,7 @@ def route_stats(inst: Instance, r: list[int]):
 
 
 def feasible_stats(cube, d0, dint, unl, L: Limits, ret: int = 0, cap: int | None = None) -> bool:
+    """The four O(1) legality checks on route totals: cube, delivery window, 11 h driving, 14 h on duty."""
     if cube > (L.cap if cap is None else cap):
         return False
     if not L.allow_return_break:
@@ -104,6 +105,7 @@ def feasible_stats(cube, d0, dint, unl, L: Limits, ret: int = 0, cap: int | None
 
 
 def route_feasible(inst: Instance, r: list[int], L: Limits) -> bool:
+    """True if the route (in this order) is legal for its vehicle type."""
     cube, d0, dint, ret, unl, unl_s, nst = route_agg(inst, r)
     if nst:
         return feasible_stats(cube, d0, dint, unl_s, L, ret, L.st_cap)
@@ -117,6 +119,7 @@ def st_capable(inst: Instance, r: list[int], L: Limits) -> bool:
 
 
 def route_cost(inst: Instance, r: list[int]) -> int:
+    """Miles of a route: DC -> stops in order -> DC."""
     if not r:
         return 0
     d = inst.d
@@ -127,6 +130,7 @@ def route_cost(inst: Instance, r: list[int]) -> int:
 
 
 def solution_cost(inst: Instance, routes: list[list[int]]) -> int:
+    """Total miles of a list of routes."""
     return sum(route_cost(inst, r) for r in routes)
 
 
@@ -148,10 +152,12 @@ class RouteCache:
         self.refresh(inst)
 
     def refresh(self, inst: Instance):
+        """Recompute the cached route totals after the stop sequence changed."""
         (self.cube, self.d0, self.dint, self.ret, self.unl, self.unl_s, self.nst) = route_agg(inst, self.seq)
 
     @property
     def cost(self):
+        """Miles of the cached route."""
         return (self.d0 + self.dint + self.ret) if self.seq else 0
 
 

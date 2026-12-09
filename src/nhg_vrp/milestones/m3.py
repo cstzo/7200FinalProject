@@ -43,15 +43,18 @@ BLUE, ORANGE, INK, INK2, GRID = "#257de0", "#f47230", "#191919", "#666666", "#e5
 
 
 def log(msg=""):
+    """Print a line and keep it for run_log.txt."""
     print(msg, flush=True)
     LOG.append(msg)
 
 
 def gap_pct(ub, lb):
+    """Optimality gap in percent: (upper bound - lower bound) / lower bound."""
     return round(100 * (ub - lb) / lb, 2)
 
 
 def _load(data, mixed, day_map):
+    """Load the instance (Van or mixed fleet), optionally with a plan's delivery days."""
     inst = load_instance(data, mixed_fleet=mixed)
     return inst.with_days(day_map) if day_map else inst
 

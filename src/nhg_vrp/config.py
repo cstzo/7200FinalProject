@@ -46,6 +46,8 @@ class M3Settings:
 
 @dataclass
 class Settings:
+    """Top-level settings: data and results folders, worker processes, and per-milestone settings."""
+
     data_dir: str = "data"
     results_dir: str = "results"
     jobs: int = field(default_factory=default_jobs)  # all available cores; results do not depend on it

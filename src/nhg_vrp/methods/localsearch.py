@@ -15,10 +15,12 @@ from nhg_vrp.problem.model import Limits, RouteCache, insertion_delta, route_cos
 
 
 def _cost(inst, r):
+    """Miles of one route."""
     return route_cost(inst, r)
 
 
 def relocate(inst: Instance, routes: list[list[int]], L: Limits) -> bool:
+    """Move single orders to their best feasible position in any route; True if anything improved."""
     improved = False
     for ai in range(len(routes)):
         A = routes[ai]
@@ -59,6 +61,7 @@ def relocate(inst: Instance, routes: list[list[int]], L: Limits) -> bool:
 
 
 def swap(inst: Instance, routes: list[list[int]], L: Limits) -> bool:
+    """Exchange two orders between routes when that saves miles and stays feasible; True if improved."""
     improved = False
     n = len(routes)
     for ai in range(n):
@@ -84,6 +87,7 @@ def swap(inst: Instance, routes: list[list[int]], L: Limits) -> bool:
 
 
 def two_opt_star(inst: Instance, routes: list[list[int]], L: Limits) -> bool:
+    """Exchange the tails of two routes (2-opt*) when that saves miles; True if improved."""
     improved = False
     n = len(routes)
     for ai in range(n):
@@ -107,6 +111,7 @@ def two_opt_star(inst: Instance, routes: list[list[int]], L: Limits) -> bool:
 
 
 def intra_two_opt(inst: Instance, routes: list[list[int]], L: Limits) -> bool:
+    """Reverse segments inside a route (2-opt) and flip route orientation; True if improved."""
     improved = False
     for ri, r in enumerate(routes):
         changed = True
@@ -168,6 +173,7 @@ def or_opt(inst: Instance, routes: list[list[int]], L: Limits, seg_max: int = 3)
 
 
 def vnd(inst: Instance, routes: list[list[int]], L: Limits) -> list[list[int]]:
+    """Variable-neighbourhood descent: cycle relocate, swap, 2-opt* and 2-opt until none improves."""
     routes = [list(r) for r in routes]
     ops = (relocate, swap, two_opt_star, or_opt, intra_two_opt)
     k = 0

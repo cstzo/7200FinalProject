@@ -27,6 +27,7 @@ from nhg_vrp.problem.model import Limits
 
 
 def fleet_bound(inst: Instance, orders: list[int], L: Limits) -> dict:
+    """Fewest routes any legal plan needs for these orders, from cube (Vans and STs) and total unload time."""
     cube = sum(inst.order_cube[o] for o in orders)
     st = [o for o in orders if inst.is_st(o)]
     rest = [o for o in orders if not inst.is_st(o)]
@@ -59,6 +60,7 @@ def fleet_bound(inst: Instance, orders: list[int], L: Limits) -> dict:
 
 
 def two_edge_bound(inst: Instance, orders: list[int], L: Limits) -> dict:
+    """Half the sum of each order's two cheapest incident edges, plus the cheapest depot links for k_min routes."""
     d = inst.d
     k_min = fleet_bound(inst, orders, L)["k_min"]
     total = 0.0

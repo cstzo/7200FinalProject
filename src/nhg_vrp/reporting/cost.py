@@ -22,6 +22,8 @@ from nhg_vrp.problem.model import ST, VAN
 
 @dataclass
 class CostRates:
+    """The client's own unit rates (all zero by default: no prices ship with the code)."""
+
     per_van_mile: float = 0.0
     per_st_mile: float = 0.0
     per_van_week: float = 0.0
@@ -31,6 +33,7 @@ class CostRates:
 
     @classmethod
     def from_json(cls, path: str) -> "CostRates":
+        """Load rates from a JSON file shaped like cost_rates.example.json."""
         raw = json.load(open(path))
         names = {f.name for f in fields(cls)}
         return cls(**{k: float(v) for k, v in raw.items() if k in names})
@@ -49,6 +52,7 @@ def cost_drivers(tts: list[dict], vans: int, sts: int, drivers: list) -> dict:
 
 
 def weekly_cost(cd: dict, r: CostRates) -> float:
+    """Weekly cost of a plan's cost drivers at the given rates."""
     return (
         cd["van_miles"] * r.per_van_mile
         + cd["st_miles"] * r.per_st_mile

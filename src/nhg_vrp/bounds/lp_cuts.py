@@ -64,6 +64,12 @@ def shortest_paths(inst: Instance) -> np.ndarray:
 
 
 class CutLP:
+    """Cutting-plane LP lower bound for one day's orders (two-index formulation, HiGHS).
+
+    Build it, then call run(): each round solves the LP, finds violated r(S) cuts, adds them and
+    resolves. Every round's value is a valid lower bound on the day's miles.
+    """
+
     def __init__(
         self,
         inst: Instance,
@@ -109,6 +115,7 @@ class CutLP:
             self.inc[j].append(k)
 
     def _pair_legal(self, i, j, sp, node, dep) -> bool:
+        """True if orders i and j could ever be adjacent on one legal route (cube, window, drive, duty)."""
         L, M = self.L, DS_PER_MILE
         st = self.st[i] or self.st[j]
         cap = L.st_cap if st else L.cap
@@ -142,6 +149,7 @@ class CutLP:
         return sorted(out, reverse=True)
 
     def r(self, S) -> int:
+        """Fewest route pieces any legal plan needs to serve the order set S (cached); see the module docstring."""
         fs = frozenset(S)
         hit = self._r_cache.get(fs)
         if hit is not None:
@@ -171,6 +179,7 @@ class CutLP:
         return c
 
     def _matrices(self):
+        """Assemble the LP: degree equalities, depot-degree and cut inequalities, variable bounds."""
         n, m = self.n, self.m
         rows, cols, vals = [], [], []
         for i in range(n):
@@ -206,6 +215,7 @@ class CutLP:
         return A_eq, b_eq, A_ub, np.array(b_ub), ub
 
     def solve(self):
+        """Solve the current LP with HiGHS; returns (objective, x). Raises RuntimeError if HiGHS fails."""
         A_eq, b_eq, A_ub, b_ub, ub = self._matrices()
         res = linprog(
             np.array(self.cost, float),
@@ -221,6 +231,7 @@ class CutLP:
         return res.fun, res.x
 
     def _delta(self, S):
+        """Indices of the LP variables on edges that cross the boundary of order set S (incl. depot edges)."""
         out = []
         for k, (i, j) in enumerate(self.edges):
             if (i < 0 and j in S) or (i >= 0 and ((i in S) != (j in S))):
@@ -229,6 +240,7 @@ class CutLP:
 
     # ------------------------------------------------------ cut separation
     def separate(self, x, max_cuts=60, eps=1e-6):
+        """Search the LP solution x for violated cuts x(delta(S)) >= 2 r(S); return up to max_cuts new sets S."""
         n = self.n
         w = [[0.0] * n for _ in range(n)]
         dep = [0.0] * n
@@ -244,6 +256,7 @@ class CutLP:
         found = {}
 
         def check(S):
+            """Record S as a new cut if x crosses its boundary less often than 2 r(S) requires."""
             fs = frozenset(S)
             if fs in have or fs in found or len(fs) == n and self.k_min * 2 >= 2 * self.r(fs):
                 return
@@ -432,6 +445,10 @@ class CutLP:
         return {"lb": best_lb, "status": status, "plan": legal_plan, "trajectory": traj}
 
     def run(self, max_rounds=200, time_limit=600.0, log=None):
+        """Cutting-plane loop until no violated cut is found or time runs out.
+
+        Returns lb (best bound), trajectory [(seconds, bound)], cuts, rounds, edges, status, x.
+        """
         t0 = time.perf_counter()
         traj = []
         lb = None

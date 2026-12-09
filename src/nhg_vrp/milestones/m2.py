@@ -54,6 +54,7 @@ CONFIGS = [
 
 
 def log(msg=""):
+    """Print a line and keep it for run_log.txt."""
     print(msg, flush=True)
     LOG.append(msg)
 
@@ -72,6 +73,7 @@ def _route_job(args):
 
 
 def _part_orders(inst, day, part):
+    """The day's orders, or only its ST ('st') or non-ST ('rest') orders for the split-fleet rung."""
     orders = inst.orders_on(day)
     if part == "st":
         return [o for o in orders if inst.is_st(o)]
@@ -139,6 +141,7 @@ def collect_routing(labels, results):
 
 
 def evaluate(base, plan, rbd, flex):
+    """Score one rung's week: timetables, fleet mix, drivers, M2 rule checks, cost drivers and checker port."""
     L = Limits()
     tts = []
     for d in DAYS:
@@ -211,6 +214,7 @@ def run(settings) -> dict:
     kw = {"seeds": tuple(range(1, a.seeds + 1)), "iters_fleet": a.iters_fleet, "iters_miles": a.iters_miles}
 
     def rung(key, fleet, dm):
+        """Routing inputs for one rung: key, fleet mode, day map and the instance with those days."""
         return key, fleet, assign[dm].day_map(), (base if fleet == "van" else mixed).with_days(assign[dm].day_map())
 
     t = time.perf_counter()

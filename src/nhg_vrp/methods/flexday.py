@@ -32,6 +32,8 @@ from nhg_vrp.problem.model import Limits, route_cost
 
 @dataclass
 class Store:
+    """One store's weekly visits: order ids, cube per visit and the case's original days."""
+
     zip: int
     visits: list[tuple[int, ...]]  # order ids per visit, chronological in the case schedule
     cubes: list[int]  # cube per visit
@@ -39,10 +41,12 @@ class Store:
 
     @property
     def k(self):
+        """Number of delivery days the store gets per week."""
         return len(self.visits)
 
 
 def build_stores(inst: Instance) -> dict[int, Store]:
+    """Group the week's orders by store zip into Store records (visits in case-day order)."""
     by = {}
     for o in inst.order_ids:
         z = inst.zips[inst.order_node[o]]
@@ -57,6 +61,7 @@ def build_stores(inst: Instance) -> dict[int, Store]:
 
 
 def allowed_patterns(k: int, spacing: bool = True) -> list[tuple[int, ...]]:
+    """All day patterns (tuples of day indexes) for a k-visit store; 2- and 3-visit stores skip back-to-back days."""
     pats = []
     for p in itertools.combinations(range(5), k):
         if spacing and k in (2, 3) and any(b - a == 1 for a, b in zip(p, p[1:])):
@@ -77,9 +82,11 @@ class Assignment:
                 self.vol[d] += c
 
     def copy(self):
+        """Independent copy of the assignment (patterns and daily volumes)."""
         return Assignment(self.stores, self.pat)
 
     def set(self, z, p):
+        """Give store zip a new day pattern and update the daily volumes."""
         s = self.stores[z]
         for d, c in zip(self.pat[z], s.cubes):
             self.vol[d] -= c
@@ -97,22 +104,27 @@ class Assignment:
         return m
 
     def orders_on(self, d: int) -> list[int]:
+        """Order ids delivered on day index d under this assignment."""
         return sorted(o for z, p in self.pat.items() for dd, v in zip(p, self.stores[z].visits) if dd == d for o in v)
 
     def balanced(self, tol: float) -> bool:
+        """True if every day's volume is within tol of the weekly mean."""
         m = sum(self.vol) / 5
         return all(abs(v - m) <= tol * m + 1e-9 for v in self.vol)
 
     def max_dev(self) -> float:
+        """Largest relative deviation of a day's volume from the weekly mean."""
         m = sum(self.vol) / 5
         return max(abs(v - m) / m for v in self.vol)
 
     def spacing_ok(self) -> bool:
+        """True if no 2- or 3-visit store has deliveries on consecutive days."""
         return all(p in allowed_patterns(len(p)) for p in self.pat.values())
 
 
 # --------------------------------------------------------------------- methods
 def fixed_assignment(stores):
+    """The case's own delivery days (no flexibility), as an Assignment."""
     return Assignment(stores, {z: s.orig for z, s in stores.items()})
 
 
@@ -137,6 +149,7 @@ def balance_greedy(stores, spacing=True):
 
 
 def _angle(inst, z):
+    """Polar angle of store zip z around the DC, used by the geographic sweep."""
     x0, y0 = inst.coords[1887]
     x, y = inst.coords[z]
     return math.atan2(y - y0, (x - x0) * math.cos(math.radians(y0)))
@@ -194,6 +207,7 @@ def day_proxy(inst: Instance, orders: list[int], L: Limits, lams=(1.0, 1.4)) -> 
 
 
 def proxy_cost(inst, a: Assignment, L, lams=(1.0, 1.4)) -> int:
+    """Cheap routing estimate of a day assignment: cached Clarke-Wright miles summed over the five days."""
     return sum(day_proxy(inst, a.orders_on(d), L, lams) for d in range(5))
 
 

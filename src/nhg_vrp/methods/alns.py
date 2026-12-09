@@ -21,16 +21,19 @@ ROUTE_PENALTY = 0.01  # miles; tie-break that prefers fewer trucks at equal mile
 
 
 def _obj(inst, routes, pen=ROUTE_PENALTY):
+    """ALNS objective: total miles plus a small penalty per route (prefers fewer trucks at equal miles)."""
     return sum(route_cost(inst, r) for r in routes) + pen * sum(1 for r in routes if r)
 
 
 # ---------------------------------------------------------------- destroy ops
 def d_random(inst, routes, q, rng):
+    """Destroy: remove q orders chosen uniformly at random."""
     allo = [o for r in routes for o in r]
     return rng.sample(allo, min(q, len(allo)))
 
 
 def d_worst(inst, routes, q, rng, p=3):
+    """Destroy: remove orders whose detour costs the most miles (randomized with exponent p)."""
     d = inst.d
     cand = []
     for r in routes:
@@ -47,6 +50,7 @@ def d_worst(inst, routes, q, rng, p=3):
 
 
 def d_related(inst, routes, q, rng, p=6):
+    """Destroy (Shaw): remove a seed order and the orders most related to it by distance and cube."""
     allo = [o for r in routes for o in r]
     seed = rng.choice(allo)
     out = [seed]
@@ -96,6 +100,7 @@ def _best_positions(inst, caches, o, L, noise, rng, pen=ROUTE_PENALTY):
 
 
 def _apply(inst, caches, o, ri, p):
+    """Insert order o at position p of route ri (ri = -1 opens a new route), updating the route caches."""
     if ri == -1:
         caches.append(RouteCache(inst, [o]))
     else:
@@ -105,6 +110,7 @@ def _apply(inst, caches, o, ri, p):
 
 
 def r_regret(inst, routes, removed, L, rng, k=1, noise=0.0, pen=ROUTE_PENALTY):
+    """Repair: insert removed orders one by one, choosing the order with the largest regret-k first."""
     caches = [RouteCache(inst, list(r)) for r in routes if r]
     left = list(removed)
     rng.shuffle(left)
@@ -126,18 +132,22 @@ def r_regret(inst, routes, removed, L, rng, k=1, noise=0.0, pen=ROUTE_PENALTY):
 
 
 def r_greedy(inst, routes, removed, L, rng, pen=ROUTE_PENALTY):
+    """Repair: cheapest feasible insertion (regret-1)."""
     return r_regret(inst, routes, removed, L, rng, k=1, pen=pen)
 
 
 def r_greedy_noise(inst, routes, removed, L, rng, pen=ROUTE_PENALTY):
+    """Repair: cheapest insertion with random noise on insertion costs, to diversify the search."""
     return r_regret(inst, routes, removed, L, rng, k=1, noise=0.15, pen=pen)
 
 
 def r_regret2(inst, routes, removed, L, rng, pen=ROUTE_PENALTY):
+    """Repair: regret-2 insertion (looks one alternative ahead)."""
     return r_regret(inst, routes, removed, L, rng, k=2, pen=pen)
 
 
 def r_regret3(inst, routes, removed, L, rng, pen=ROUTE_PENALTY):
+    """Repair: regret-3 insertion (looks two alternatives ahead)."""
     return r_regret(inst, routes, removed, L, rng, k=3, pen=pen)
 
 

@@ -89,6 +89,7 @@ def merge_seed_runs(runs: list[tuple]) -> tuple:
 
 
 def solve_week(inst: Instance, method: str = "alns", limits: Limits | None = None, **kw):
+    """Solve all five days with one method; returns routes, solver info and seconds per day."""
     L = limits or Limits()
     out = {"method": method, "routes": {}, "info": {}, "sec": {}}
     for day in DAYS:

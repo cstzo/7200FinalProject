@@ -82,6 +82,7 @@ def fleet_size(tts: list[dict]) -> dict:
     simultaneous sleeper routes. Weekend breaks the Fri->Mon cycle."""
 
     def peak(items):
+        """Largest number of routes on the road at the same moment."""
         ev = []
         for x in items:
             ev.append((x["dispatch"], 1))

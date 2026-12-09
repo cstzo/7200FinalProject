@@ -34,6 +34,7 @@ LOG = []
 
 
 def log(msg=""):
+    """Print a line and keep it for run_log.txt."""
     print(msg, flush=True)
     LOG.append(msg)
 
@@ -61,6 +62,7 @@ def run_method(data, method, kw, jobs):
 
 
 def evaluate(inst, routes_by_day):
+    """Timetable every route, size the fleet, roster drivers and run the Excel checker port on the week."""
     tts = []
     for day in DAYS:
         for k, r in enumerate(routes_by_day[day], 1):

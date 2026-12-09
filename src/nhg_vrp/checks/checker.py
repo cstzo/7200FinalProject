@@ -15,6 +15,7 @@ NEXT_DAY = {"Mon": "Tue", "Tue": "Wed", "Wed": "Thu", "Thu": "Fri", "Fri": "Mon"
 
 
 def to_sequence(routes_by_day: dict[str, list[list[int]]]) -> list[int]:
+    """Flatten routes into the checker's column-B list: 0 (depot) between routes, Mon to Fri."""
     seq = [0]
     for day in DAYS:
         for r in routes_by_day.get(day, []):
@@ -29,6 +30,7 @@ def _fmt(h: float) -> float:
 
 
 def excel_check(inst: Instance, seq: list[int]) -> dict:
+    """Re-run the Excel SolutionCheck macro's formulas on a column-B sequence; returns miles, flags, per-row clocks."""
     n = len(seq)
     B = seq
     D = ["(Depot)" if o == 0 else inst.order_day[o] for o in B]
@@ -44,6 +46,7 @@ def excel_check(inst: Instance, seq: list[int]) -> dict:
     Q = [""] * n
 
     def F_at(i):
+        """Column F (unload hours) of row i, or 0 past the last row, as the spreadsheet reads it."""
         return F[i] if i < n else 0.0
 
     P[0] = M[0] = _fmt(8 - F_at(1))
