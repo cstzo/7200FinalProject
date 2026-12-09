@@ -29,15 +29,20 @@ M1_LABELS = {
 
 
 def _rule(ch="-"):
+    """A full-width separator line for the console report."""
     return ch * W
 
 
 def _pct(new, old):
+    """Percentage change from old to new, formatted with a sign."""
     return f"{100 * (new - old) / old:+.1f}%"
 
 
 def journey_report(results_dir: str = "results", quick: bool = False) -> str:
+    """Build the one-screen M1 -> M3 results report from the files in results_dir."""
+
     def path(*p):
+        """Path inside the results folder."""
         return os.path.join(results_dir, *p)
 
     out = [_rule("="), " NHG FLEET OPTIMIZER v0.3 - HOW THE RESULTS IMPROVED, M1 -> M3", _rule("=")]
@@ -154,6 +159,32 @@ def journey_report(results_dir: str = "results", quick: bool = False) -> str:
             f"{'PASS' if ok else 'FAIL'}",
             "",
         ]
+
+    # ---------------- disruption scenarios (python main.py --scenario all)
+    if os.path.exists(path("scenarios", "scenario_summary.csv")):
+        sc = pd.read_csv(path("scenarios", "scenario_summary.csv"))
+        out += [" RESILIENCE  (python main.py --scenario all; final M2 plan under disruption)", _rule()]
+        for x in sc.itertuples():
+            if x.scenario == "truck-out":
+                what = (
+                    "absorbed, no change"
+                    if x.extra_miles == 0
+                    else (
+                        f"re-planned {int(x.routes_before)} -> {int(x.routes_after)} routes, {int(x.extra_miles):+d} mi"
+                    )
+                )
+                out.append(f" One Van out, {x.day}: {what}")
+            elif x.scenario == "friday-surge":
+                out.append(
+                    f" Friday volume +20%: re-planned to {int(x.routes_after)} routes, {int(x.extra_miles):+d} mi; "
+                    f"fits the fleet: {'yes' if x.fits_fleet else 'NO'}"
+                )
+            elif x.scenario == "cost-shock":
+                out.append(
+                    f" Overtime pay x2: re-balanced roster cuts overtime {x.overtime_h_before:.1f} h -> "
+                    f"{x.overtime_h_after:.1f} h/week"
+                )
+        out.append("")
 
     # ---------------- journey
     if m1 is not None and m2 is not None:

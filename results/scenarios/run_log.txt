@@ -1,0 +1,9 @@
+Disruption scenarios on the final M2 plan (5 Vans + 3 Straight Trucks) | jobs=2
+  truck-out    Mon  One Van out of service on Monday and Tuesday: absorbed: the day already leaves a Van spare +0 mi
+  truck-out    Tue  One Van out of service on Monday and Tuesday: re-planned: 8 -> 7 routes (route penalty 400 mi) +95 mi
+  (95s)
+  friday-surge Fri  Friday order volume up 20%: re-planned: 5 of 7 routes no longer fit; new plan 7 routes (route penalty 150 mi) +146 mi
+  (41s)
+  cost-shock   week Fuel +35% and overtime pay doubled: routes unchanged (the router already minimizes miles, which fuel cost follows); re-balance the roster so no driver passes 40 h +0 mi
+                    overtime above 40 h/driver: 63.5 h -> 5.8 h per week (longest week 58.4 h -> 42.3 h)
+  (0s)

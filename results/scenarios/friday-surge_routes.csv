@@ -1,0 +1,8 @@
+scenario,day,route,vehicle,stops,miles,cube,capacity,drive_h,on_duty_h,sequence
+friday-surge,Fri,Fri-01,Van,12,319,2516,3200,7.97,13.97,133-179-220-55-253-16-30-161-102-143-17-44
+friday-surge,Fri,Fri-02,ST,9,358,1396,1400,8.95,13.45,254-127-145-177-213-164-98-85-63
+friday-surge,Fri,Fri-03,Van,8,397,2878,3200,9.93,13.96,94-197-256-19-129-18-156-147
+friday-surge,Fri,Fri-04,Van,5,162,3146,3200,4.05,7.01,249-198-65-27-12
+friday-surge,Fri,Fri-05,Van,9,105,2456,3200,2.62,7.12,230-126-103-189-210-221-90-229-2
+friday-surge,Fri,Fri-06,ST,7,46,1220,1400,1.15,4.65,159-184-77-215-190-124-242
+friday-surge,Fri,Fri-07,ST,6,42,1267,1400,1.05,4.05,245-169-97-95-46-31

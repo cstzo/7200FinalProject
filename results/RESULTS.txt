@@ -51,6 +51,13 @@
             6,831: moving delivery days is provably worth >= 82 mi/week.
             Bound check (never above a brute-forced optimum, 4 cases): PASS
 
+ RESILIENCE  (python main.py --scenario all; final M2 plan under disruption)
+------------------------------------------------------------------------------
+ One Van out, Mon: absorbed, no change
+ One Van out, Tue: re-planned 8 -> 7 routes, +95 mi
+ Friday volume +20%: re-planned to 7 routes, +146 mi; fits the fleet: yes
+ Overtime pay x2: re-balanced roster cuts overtime 63.5 h -> 5.8 h/week
+
 ==============================================================================
  THE JOURNEY
 ------------------------------------------------------------------------------

@@ -1,0 +1,5 @@
+scenario,day,vans_available,sts_available,routes_before,miles_before,routes_after,miles_after,extra_miles,fits_fleet,action,drivers,overtime_h_before,overtime_h_after,max_driver_h_before,max_driver_h_after
+truck-out,Mon,4,3,7,1426,7,1426,0,True,absorbed: the day already leaves a Van spare,,,,,
+truck-out,Tue,4,3,8,1419,7,1514,95,True,re-planned: 8 -> 7 routes (route penalty 400 mi),,,,,
+friday-surge,Fri,5,3,7,1283,7,1429,146,True,re-planned: 5 of 7 routes no longer fit; new plan 7 routes (route penalty 150 mi),,,,,
+cost-shock,week,5,3,35,6831,35,6831,0,True,"routes unchanged (the router already minimizes miles, which fuel cost follows); re-balance the roster so no driver passes 40 h",8.0,63.5,5.8,58.4,42.3
