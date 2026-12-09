@@ -21,14 +21,21 @@ WHAT YOU WILL SEE
 from __future__ import annotations
 
 import argparse
+import importlib
 import os
 import sys
 import time
 
+# One math-library (BLAS/OpenMP) thread per process. The parallel workers already use every core;
+# extra BLAS threads only compete with them, and on Windows each one reserves memory at start-up,
+# which with many workers exhausts virtual memory ("DLL load failed ... paging file is too small").
+# Set before numpy/scipy load; the spawned workers inherit it.
+for _var in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS"):
+    os.environ.setdefault(_var, "1")
+
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src"))
 
 from nhg_vrp.config import Settings  # noqa: E402
-from nhg_vrp.milestones import m1, m2, m3  # noqa: E402
 from nhg_vrp.problem.data import DataError  # noqa: E402
 from nhg_vrp.problem.ingest import check_inputs  # noqa: E402
 from nhg_vrp.reporting.journey import journey_report  # noqa: E402
@@ -119,9 +126,9 @@ def summary_markdown(results_dir: str, quick: bool) -> str:
 
 
 STAGES = [
-    ("m1", m1, "baseline optimizer, Vans only, case delivery days"),
-    ("m2", m2, "mixed fleet (Vans + Straight Trucks) and flexible delivery days"),
-    ("m3", m3, "certified lower bounds: how close to optimal are the plans?"),
+    ("m1", "nhg_vrp.milestones.m1", "baseline optimizer, Vans only, case delivery days"),
+    ("m2", "nhg_vrp.milestones.m2", "mixed fleet (Vans + Straight Trucks) and flexible delivery days"),
+    ("m3", "nhg_vrp.milestones.m3", "certified lower bounds: how close to optimal are the plans?"),
 ]
 
 
@@ -207,13 +214,15 @@ def main() -> int:
     for k, (name, module, desc) in enumerate(stages, 1):
         print(f"\n[{k}/{len(stages)}] {name.upper()}: {desc}\n{'-' * 78}", flush=True)
         t = time.perf_counter()
-        module.run(settings)
+        # Imported here, not at the top: every parallel worker re-imports this file, and a
+        # top-level import would make each one load scipy and matplotlib (M3) for nothing.
+        importlib.import_module(module).run(settings)
         print(f"[{k}/{len(stages)}] {name.upper()} done in {(time.perf_counter() - t) / 60:.1f} min", flush=True)
 
-    with open(os.path.join(settings.results_dir, "SUMMARY.md"), "w") as f:
+    with open(os.path.join(settings.results_dir, "SUMMARY.md"), "w", encoding="utf-8") as f:
         f.write(summary_markdown(settings.results_dir, settings.quick_mode) + "\n")
     report = journey_report(settings.results_dir, settings.quick_mode)
-    with open(os.path.join(settings.results_dir, "RESULTS.txt"), "w") as f:
+    with open(os.path.join(settings.results_dir, "RESULTS.txt"), "w", encoding="utf-8") as f:
         f.write(report + "\n")
     print(f"\nAll done in {(time.perf_counter() - t0) / 60:.0f} min.\n\n{report}")
     return 0

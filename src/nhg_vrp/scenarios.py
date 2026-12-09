@@ -15,7 +15,8 @@ the route penalty is raised step by step (150 -> 400 -> 1,000 miles per route)
 until the day fits the vehicles available, and the cheapest plan that fits wins.
 Fixed seeds make every scenario reproducible.
 
-Writes results/scenarios/: scenario_summary.csv, <scenario>_routes.csv, run_log.txt
+Writes results/scenarios/: scenario_summary.csv (all scenarios run so far), <scenario>_routes.csv,
+run_log.txt (the latest run)
 """
 
 from __future__ import annotations
@@ -260,6 +261,21 @@ def _route_rows(scenario, inst, day, routes):
     return out
 
 
+def merge_summary(path, names, new: pd.DataFrame) -> pd.DataFrame:
+    """Combine this run's rows with the saved summary so a single-scenario run keeps the others.
+
+    Rows for the scenarios just run replace their old rows; the other scenarios keep their last
+    results, so `python main.py --report` still shows every playbook. Rows follow SCENARIOS order.
+    """
+    if not os.path.exists(path):
+        return new
+    old = pd.read_csv(path)
+    old = old[~old["scenario"].isin(names)]
+    df = pd.concat([old, new], ignore_index=True) if len(old) else new
+    order = {n: i for i, n in enumerate(SCENARIOS)}
+    return df.sort_values("scenario", key=lambda s: s.map(order), kind="stable").reset_index(drop=True)
+
+
 RUNNERS = {"truck-out": truck_out, "friday-surge": friday_surge, "cost-shock": cost_shock}
 
 
@@ -288,8 +304,9 @@ def run(settings, names) -> pd.DataFrame:
                     f"{x['max_driver_h_after']} h)"
                 )
         log(f"  ({time.perf_counter() - t:.0f}s)")
-    df = pd.DataFrame(rows)
-    df.to_csv(os.path.join(out, "scenario_summary.csv"), index=False)
+    path = os.path.join(out, "scenario_summary.csv")
+    df = merge_summary(path, names, pd.DataFrame(rows))
+    df.to_csv(path, index=False)
     with open(os.path.join(out, "run_log.txt"), "w") as f:
         f.write("\n".join(LOG) + "\n")
     return df

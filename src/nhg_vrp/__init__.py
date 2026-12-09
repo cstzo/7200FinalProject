@@ -9,4 +9,11 @@ milestones/  one pipeline per milestone
 config.py    every tunable parameter
 """
 
+import warnings
+
 __version__ = "0.3.0"
+
+# The case workbooks carry an Excel extension openpyxl does not read; it warns on every load,
+# but the extension holds no data we use. Silenced here so every process (workers included)
+# prints clean output.
+warnings.filterwarnings("ignore", message="Unknown extension is not supported", category=UserWarning)

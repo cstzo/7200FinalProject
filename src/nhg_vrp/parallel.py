@@ -29,5 +29,7 @@ def pmap(fn, tasks: list, jobs: int) -> list:
     tasks = list(tasks)
     if jobs <= 1 or len(tasks) <= 1:
         return [fn(t) for t in tasks]
+    for var in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS"):
+        os.environ.setdefault(var, "1")  # one BLAS thread per worker (inherited); see main.py
     with mp.get_context("spawn").Pool(min(jobs, len(tasks))) as pool:
         return pool.map(fn, tasks, chunksize=1)

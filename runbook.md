@@ -31,7 +31,7 @@ source .venv/bin/activate                              # Windows: .venv\Scripts\
 pip install -r requirements.txt                        # pandas, openpyxl, numpy, scipy, matplotlib, lxml
 ```
 
-On Windows, if `python` is not recognized, use `py` instead (for example `py main.py`).
+On Windows, use whichever of `python` or `py` is recognized: Python from the Microsoft Store has only `python`, the python.org installer adds `py`. Open the terminal in the folder that holds `main.py` (right-click the folder, **Open in Terminal**). The virtual environment is optional; without it, run `python -m pip install -r requirements.txt` instead of the last three lines.
 
 **Check the install (1 second):**
 
@@ -119,6 +119,7 @@ Run the built-in scenarios on the current final plan with `python main.py --scen
 | Numbers differ from `results/RESULTS.txt` | Different input files, or a code change | Run on the committed `data/` with `python main.py`; it must reproduce 7,538 / 6,831 mi. CI shows whether the last commit passed. |
 | The Excel checker flags a route that the Python port passed | A disagreement between the port and the macro | Treat it as a bug: open a GitHub issue with the sequence file. Do not dispatch until it is resolved. |
 | A run takes much longer than expected | Fewer cores, or another heavy program running | Use `--jobs` to see the effect. `--quick` gives a 4-minute smoke run, but its plan is not for dispatch. |
+| `ImportError: DLL load failed ... The paging file is too small` (Windows) | Too many worker processes for the computer's virtual memory | Rerun with fewer workers, for example `--jobs 4`; results do not change. Close other large programs. If it persists, let Windows manage the paging file size (Settings > System > About > Advanced system settings > Performance > Virtual memory). |
 
 ---
 

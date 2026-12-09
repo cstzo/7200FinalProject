@@ -4,13 +4,14 @@ import os
 import shutil
 
 import openpyxl
+import pandas as pd
 import pytest
 
 from nhg_vrp.problem.data import DataError
 from nhg_vrp.problem.ingest import check_inputs
 from nhg_vrp.problem.model import Limits, route_feasible
 from nhg_vrp.problem.schedule import route_timetable
-from nhg_vrp.scenarios import _roster_overtime, final_plan, fits, scale_volume
+from nhg_vrp.scenarios import _roster_overtime, final_plan, fits, merge_summary, scale_volume
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 DATA, RESULTS = os.path.join(ROOT, "data"), os.path.join(ROOT, "results")
@@ -43,11 +44,26 @@ def test_bad_inputs_raise_clear_errors(tmp_path, column, value, message):
         check_inputs(_broken_copy(tmp_path, edit))
 
 
-def test_truck_out_monday_is_absorbed_and_tuesday_is_not():
+def test_truck_out_monday_is_absorbed_and_tuesday_is_not(tmp_path):
     plan, week, vans, sts = final_plan(DATA, RESULTS)
     L = Limits()
     assert fits(plan, week["Mon"], L, vans - 1, sts)
     assert not fits(plan, week["Tue"], L, vans - 1, sts)
+
+    # Re-running one scenario replaces only its rows in scenario_summary.csv, so the report
+    # keeps every playbook.
+    path = tmp_path / "scenario_summary.csv"
+    pd.DataFrame(
+        [
+            {"scenario": "truck-out", "day": "Tue", "extra_miles": 999},
+            {"scenario": "friday-surge", "day": "Fri", "extra_miles": 146},
+            {"scenario": "cost-shock", "day": "week", "extra_miles": 0},
+        ]
+    ).to_csv(path, index=False)
+    new = pd.DataFrame([{"scenario": "truck-out", "day": "Tue", "extra_miles": 95}])
+    df = merge_summary(str(path), ["truck-out"], new)
+    assert list(df["scenario"]) == ["truck-out", "friday-surge", "cost-shock"]
+    assert list(df["extra_miles"]) == [95, 146, 0]
 
 
 def test_surge_scales_cube_and_breaks_full_routes():
